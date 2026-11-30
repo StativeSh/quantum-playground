@@ -39,14 +39,19 @@ def legendre_transform(L, qs_t, t):
     return sp.simplify(H.subs(sol[0])), qs, ps
 
 
-def to_numeric_rhs(H, qs, ps, params=None):
-    """``rhs(t, y)`` for ``y = [q_1..q_n, p_1..p_n]``, ready for ``integrators.solve``."""
+def to_numeric_rhs(H, qs, ps, params=None, *, time=None):
+    """``rhs(t, y)`` for ``y = [q_1..q_n, p_1..p_n]``, ready for ``integrators.solve``.
+
+    Explicit time may be the symbol named ``t``, or supplied via ``time``."""
     qdot, pdot = hamilton_equations(H, qs, ps)
     exprs = [sp.sympify(e).subs(params or {}) for e in qdot + pdot]
-    f = sp.lambdify([*qs, *ps], exprs, "numpy")
+    if time is None:
+        free = set().union(*(expr.free_symbols for expr in exprs)) - set(qs) - set(ps)
+        time = next((s for s in free if s.name == "t"), sp.Dummy("time"))
+    f = sp.lambdify([time, *qs, *ps], exprs, "numpy")
 
-    def rhs(_t, y):
-        return np.array(f(*np.asarray(y, float)), dtype=float)
+    def rhs(t, y):
+        return np.array(f(t, *np.asarray(y, float)), dtype=float)
 
     return rhs
 

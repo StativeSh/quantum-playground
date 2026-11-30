@@ -37,6 +37,8 @@ def angular_momentum(j):
 
     Built from $J_\pm|j,m\rangle = \sqrt{j(j+1) - m(m\pm1)}\,|j,m\pm1\rangle$.
     """
+    if j < 0 or not float(2 * j).is_integer():
+        raise ValueError("angular momentum must be a nonnegative integer or half-integer")
     m = np.arange(j, -j - 1, -1)
     jp = np.diag(np.sqrt(j * (j + 1) - m[1:] * (m[1:] + 1)), 1).astype(complex)  # raising
     jm = jp.conj().T
@@ -87,6 +89,7 @@ def dirac_energy_eV(n, j):
     $\delta = j + \tfrac12 - \sqrt{(j+\tfrac12)^2 - \alpha^2}$."""
     mc2 = constants.physical_constants["electron mass energy equivalent in MeV"][0] * 1e6
     k = j + 0.5
-    delta = k - np.sqrt(k**2 - ALPHA**2)
+    delta = ALPHA**2 / (k + np.sqrt(k**2 - ALPHA**2))
     x = (ALPHA / (n - delta)) ** 2
-    return mc2 * (1 / np.sqrt(1 + x) - 1)
+    root = np.sqrt(1 + x)
+    return -mc2 * x / (root * (root + 1))

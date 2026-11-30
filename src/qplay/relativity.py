@@ -15,7 +15,8 @@ __all__ = [
 
 
 def gamma(v, c=C):
-    return 1 / np.sqrt(1 - (np.asarray(v, float) / c) ** 2)
+    speed = np.abs(np.asarray(v, float))
+    return 1 / np.sqrt(((c - speed) / c) * (1 + speed / c))
 
 
 def time_dilation(proper_time, v, c=C):
@@ -30,7 +31,12 @@ def length_contraction(proper_length, v, c=C):
 
 def add_velocities(u, v, c=C):
     r"""Relativistic velocity addition $(u+v)/(1+uv/c^2)$."""
-    return (u + v) / (1 + u * v / c**2)
+    u, v = np.asarray(u, float), np.asarray(v, float)
+    a, b = np.abs(u), np.abs(v)
+    denominator = np.where(np.signbit(u) == np.signbit(v),
+                           1 + (a / c) * (b / c),
+                           (c - a) / c + (a / c) * ((c - b) / c))
+    return (u + v) / denominator
 
 
 def doppler_factor(beta):
@@ -51,7 +57,7 @@ def kinetic_energy(mass, v, c=C):
 
 def lorentz_boost(beta):
     """4x4 boost along +x acting on column vectors ``(ct, x, y, z)``."""
-    g = 1 / np.sqrt(1 - beta**2)
+    g = gamma(beta, c=1)
     return np.array([[g, -g * beta, 0, 0],
                      [-g * beta, g, 0, 0],
                      [0, 0, 1, 0],
@@ -61,4 +67,6 @@ def lorentz_boost(beta):
 def interval(event):
     r"""Invariant $s^2 = -(ct)^2 + x^2 + y^2 + z^2$ of an event ``(ct, x, y, z)``."""
     event = np.asarray(event, float)
-    return -event[0] ** 2 + event[1] ** 2 + event[2] ** 2 + event[3] ** 2
+    short, middle, long = np.sort(np.abs(event[1:]), axis=0)
+    ct = np.abs(event[0])
+    return (long - ct) * (long + ct) + middle**2 + short**2

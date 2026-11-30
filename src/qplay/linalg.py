@@ -29,7 +29,7 @@ def gram_schmidt(vectors, tol=1e-12):
         w = v.copy()
         for b in basis:
             w -= (w @ b) * b
-        norm = np.linalg.norm(w)
+        norm = np.hypot.reduce(np.abs(w))
         if norm > tol:
             basis.append(w / norm)
     return np.array(basis)
@@ -103,7 +103,7 @@ def power_iteration(A, iters=10_000, tol=1e-12, seed=0, v0=None, restarts=3):
 
 
 def _unit(x):
-    norm = np.linalg.norm(x)
+    norm = np.hypot.reduce(np.abs(x))
     if norm == 0:
         raise ValueError("starting vector is zero")
     return x / norm

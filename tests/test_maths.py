@@ -42,6 +42,9 @@ def test_escape_time():
 
 def test_julia_shapes():
     assert chaos.julia(-0.8 + 0.156j, width=40, height=30).shape == (30, 40)
+    # At c = 0 the unit circle is invariant, and a point at 2 escapes.
+    counts = chaos.julia(0, xlim=(1,2), ylim=(0,1), width=2, height=2, max_iter=8)
+    np.testing.assert_array_equal(counts[0], [8, 0])
 
 
 def test_lorenz_sensitive_dependence():

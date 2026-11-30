@@ -60,7 +60,21 @@ def bateman(N0, lambdas, t):
         # Switch evaluators before losing more than about three decimal digits.
         if not np.all(np.isfinite(weights)) or np.sum(np.abs(weights)) > 1000:
             return decay_chain(N0, lam, t)
-        N[:, k] = N0 * (np.exp(-t[:, None] * rates) @ weights)
+        if k == 0:
+            N[:, k] = N0 * np.exp(-t * rates[0])
+        elif k == 1:
+            slow, fast = sorted(rates)
+            gap = fast - slow
+            N[:, k] = N0 * (rates[0] / gap) * np.exp(-slow * t) * -np.expm1(-gap * t)
+        else:
+            terms = np.exp(-t[:, None] * rates) * weights
+            value = terms.sum(axis=1)
+            # Tiny populations can lose relative accuracy even with modest weights.
+            magnitude = np.abs(terms).sum(axis=1)
+            cancelled = (t != 0) & (magnitude > 0) & (np.abs(value) <= 1e-5 * magnitude)
+            N[:, k] = N0 * np.where(t == 0, 0., value)
+            if np.any(cancelled):
+                N[cancelled, k] = decay_chain(N0, rates, t[cancelled])[:, -1]
     return N
 
 
@@ -90,7 +104,7 @@ def simulate_decay(N0, lam, t, trials=1, seed=None):
     N = np.empty((trials, len(t)), dtype=np.int64)
     N[:, 0] = N0
     for k in range(1, len(t)):
-        p = 1 - np.exp(-lam * (t[k] - t[k - 1]))
+        p = -np.expm1(-lam * (t[k] - t[k - 1]))
         N[:, k] = N[:, k - 1] - rng.binomial(N[:, k - 1], p)
     return N
 

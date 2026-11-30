@@ -40,6 +40,20 @@ def winding_number(f, center=0.0, radius=1.0, n=4000):
     By the argument principle this is (zeros - poles) inside the circle, counted with multiplicity.
     The circle must not pass through a zero or pole.
     """
-    theta = np.linspace(0, 2 * np.pi, n + 1)
-    w = f(center + radius * np.exp(1j * theta))
-    return int(round(np.sum(np.diff(np.unwrap(np.angle(w)))) / (2 * np.pi)))
+    if n < 3:
+        raise ValueError("need at least three contour samples")
+    previous = None
+    for _ in range(12):
+        theta = np.linspace(0, 2 * np.pi, n, endpoint=False)
+        w = np.broadcast_to(f(center + radius * np.exp(1j * theta)), theta.shape)
+        if np.any(w == 0) or not np.all(np.isfinite(w)):
+            raise ValueError("the contour intersects a zero or pole")
+        phases = np.angle(w)
+        increments = np.diff(phases, append=phases[0])
+        increments = (increments + np.pi) % (2 * np.pi) - np.pi
+        count = round(increments.sum() / (2 * np.pi))
+        if count == previous and np.max(np.abs(increments)) < np.pi / 2:
+            return int(count)
+        previous = count
+        n = 2 * n + 1
+    raise ValueError("phase variation on the contour remains unresolved")

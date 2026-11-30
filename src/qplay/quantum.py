@@ -7,12 +7,10 @@ All solvers default to natural units $\hbar = m = 1$.
 
 from __future__ import annotations
 
-from math import factorial
-
 import numpy as np
 from scipy import constants
 from scipy.linalg import eigh_tridiagonal, expm
-from scipy.special import genlaguerre, lpmv
+from scipy.special import eval_genlaguerre, gammaln, xlogy
 
 __all__ = [
     "infinite_well_energy", "infinite_well_state", "solve_tise", "gaussian_wavepacket",
@@ -25,14 +23,22 @@ __all__ = [
 
 # ---- particle in a box ---------------------------------------------------------
 
+def _well_level(n):
+    n = np.asarray(n)
+    if not np.all((n >= 1) & (n == np.floor(n))):
+        raise ValueError("well levels are positive integers")
+    return n
+
+
 def infinite_well_energy(n, L=1.0, m=1.0, hbar=1.0):
     r"""$E_n = n^2\pi^2\hbar^2 / (2 m L^2)$."""
-    return (np.asarray(n) * np.pi * hbar / L) ** 2 / (2 * m)
+    n = _well_level(n)
+    return (n * np.pi * hbar / L) ** 2 / (2 * m)
 
 
 def infinite_well_state(n, x, L=1.0):
     r"""$\psi_n(x) = \sqrt{2/L}\sin(n\pi x/L)$ on $[0, L]$."""
-    return np.sqrt(2 / L) * np.sin(n * np.pi * np.asarray(x) / L)
+    return np.sqrt(2 / L) * np.sin(_well_level(n) * np.pi * np.asarray(x) / L)
 
 
 # ---- numerical solvers ---------------------------------------------------------
@@ -46,7 +52,7 @@ def solve_tise(V, x, n_states=6, m=1.0, hbar=1.0):
     """
     x = np.asarray(x, float)
     dx = x[1] - x[0]
-    Vx = np.asarray(V(x) if callable(V) else V, float)
+    Vx = np.broadcast_to(np.asarray(V(x) if callable(V) else V, float), x.shape)
     t = hbar**2 / (2 * m * dx**2)
     E, psi = eigh_tridiagonal(2 * t + Vx, -t * np.ones(len(x) - 1),
                               select="i", select_range=(0, n_states - 1))
@@ -56,7 +62,8 @@ def solve_tise(V, x, n_states=6, m=1.0, hbar=1.0):
 def gaussian_wavepacket(x, x0=0.0, sigma=1.0, k0=0.0):
     r"""Normalised packet $\psi\propto e^{-(x-x_0)^2/4\sigma^2}e^{ik_0x}$ ($|\psi|^2$ has std $\sigma$)."""
     x = np.asarray(x, float)
-    psi = np.exp(-((x - x0) ** 2) / (4 * sigma**2) + 1j * k0 * x)
+    log_amplitude = -((x - x0) / (2 * sigma))**2
+    psi = np.exp(log_amplitude - log_amplitude.max() + 1j * k0 * x)
     return psi / np.sqrt(np.sum(np.abs(psi) ** 2) * (x[1] - x[0]))
 
 
@@ -102,7 +109,10 @@ def barrier_transmission(E, V0, a, m=1.0, hbar=1.0):
     equal = ~(below | above)
     Eb, Ea = E[below], E[above]
     kappa = np.sqrt(2 * m * (V0 - Eb)) / hbar
-    T[below] = 1 / (1 + V0**2 * np.sinh(kappa * a) ** 2 / (4 * Eb * (V0 - Eb)))
+    # Multiply numerator and denominator by exp(-2κa) before evaluating sinh².
+    exponent = -2 * kappa * a
+    numerator = 16 * (Eb / V0) * ((V0 - Eb) / V0) * np.exp(exponent)
+    T[below] = numerator / (numerator + np.expm1(exponent)**2)
     k2 = np.sqrt(2 * m * (Ea - V0)) / hbar
     T[above] = 1 / (1 + V0**2 * np.sin(k2 * a) ** 2 / (4 * Ea * (Ea - V0)))
     T[equal] = 1 / (1 + m * V0 * a**2 / (2 * hbar**2))
@@ -119,10 +129,18 @@ def harmonic_state(n, x, omega=1.0, m=1.0, hbar=1.0):
     """
     xi = np.asarray(x, float) * np.sqrt(m * omega / hbar)
     prev = np.zeros_like(xi)
-    cur = (m * omega / (np.pi * hbar)) ** 0.25 * np.exp(-xi**2 / 2)
+    if n < 0:
+        raise ValueError("oscillator level must be nonnegative")
+    cur = np.ones_like(xi)
+    log_scale = np.log(m * omega / (np.pi * hbar)) / 4 - xi**2 / 2
     for k in range(n):
         prev, cur = cur, np.sqrt(2 / (k + 1)) * xi * cur - np.sqrt(k / (k + 1)) * prev
-    return cur
+        # Rescale both recurrence terms together while the Gaussian is still in log space.
+        shift = np.where(np.maximum(np.abs(prev), np.abs(cur)) > 2.**480, 480, 0)
+        prev, cur = np.ldexp(prev, -shift), np.ldexp(cur, -shift)
+        log_scale += shift * np.log(2.)
+    with np.errstate(divide="ignore"):
+        return np.sign(cur) * np.exp(log_scale + np.log(np.abs(cur)))
 
 
 def coherent_state(x, alpha, omega=1.0, m=1.0, hbar=1.0):
@@ -138,8 +156,9 @@ def coherent_state(x, alpha, omega=1.0, m=1.0, hbar=1.0):
     """
     xi = np.asarray(x, float) * np.sqrt(m * omega / hbar)
     alpha = complex(alpha)
-    return ((m * omega / (np.pi * hbar)) ** 0.25
-            * np.exp(-xi**2 / 2 + np.sqrt(2) * alpha * xi - (alpha**2 + abs(alpha) ** 2) / 2))
+    centre = np.sqrt(2) * alpha.real
+    phase = alpha.imag * (np.sqrt(2) * xi - alpha.real)
+    return (m * omega / (np.pi * hbar))**0.25 * np.exp(-(xi - centre)**2 / 2 + 1j * phase)
 
 
 def coherent_alpha(x0, p0, omega=1.0, m=1.0, hbar=1.0):
@@ -152,14 +171,15 @@ def coherent_alpha(x0, p0, omega=1.0, m=1.0, hbar=1.0):
 _RYDBERG_EV = constants.physical_constants["Rydberg constant times hc in eV"][0]
 
 
-def hydrogen_energy_eV(n):
-    r"""$E_n = -13.6\,\mathrm{eV}/n^2$."""
-    return -_RYDBERG_EV / np.asarray(n, float) ** 2
+def hydrogen_energy_eV(n, *, nuclear_mass=constants.m_p):
+    r"""$E_n = -R_\infty hc/[n^2(1+m_e/M)]$ in eV; nuclear mass in kg defaults to protium."""
+    return -_RYDBERG_EV / (1 + constants.m_e / nuclear_mass) / np.asarray(n, float)**2
 
 
-def hydrogen_wavelength_nm(n_upper, n_lower):
-    r"""Photon wavelength (vacuum) for the transition $n_u \to n_l$ via the Rydberg formula."""
-    inv = constants.Rydberg * (1 / np.asarray(n_lower, float) ** 2 - 1 / np.asarray(n_upper, float) ** 2)
+def hydrogen_wavelength_nm(n_upper, n_lower, *, nuclear_mass=constants.m_p):
+    r"""Vacuum photon wavelength (reduced mass, nuclear mass in kg defaults to protium) for the transition $n_u \to n_l$ via the Rydberg formula."""
+    rydberg = constants.Rydberg / (1 + constants.m_e / nuclear_mass)
+    inv = rydberg * (1 / np.asarray(n_lower, float) ** 2 - 1 / np.asarray(n_upper, float) ** 2)
     return 1e9 / inv
 
 
@@ -193,8 +213,9 @@ def hydrogen_radial(n, l, r, a0=1.0):
     if not 0 <= l < n:
         raise ValueError("need 0 <= l < n")
     rho = 2 * np.asarray(r, float) / (n * a0)
-    norm = np.sqrt((2 / (n * a0)) ** 3 * factorial(n - l - 1) / (2 * n * factorial(n + l)))
-    return norm * np.exp(-rho / 2) * rho**l * genlaguerre(n - l - 1, 2 * l + 1)(rho)
+    log_norm = (3*np.log(2 / (n*a0)) + gammaln(n-l) - np.log(2*n) - gammaln(n+l+1)) / 2
+    radial_power = np.exp(log_norm - rho/2 + xlogy(l, rho))
+    return radial_power * eval_genlaguerre(n-l-1, 2*l+1, rho)
 
 
 def spherical_harmonic(l, m, theta, phi):
@@ -202,8 +223,19 @@ def spherical_harmonic(l, m, theta, phi):
     if abs(m) > l:
         raise ValueError("need |m| <= l")
     am = abs(m)
-    norm = np.sqrt((2 * l + 1) / (4 * np.pi) * factorial(l - am) / factorial(l + am))
-    y = norm * lpmv(am, l, np.cos(theta)) * np.exp(1j * am * np.asarray(phi, float))
+    # Start at Y_m^m and raise the degree with the normalised Legendre recurrence.
+    log_norm = (np.log((2*am + 1) / (4*np.pi)) + gammaln(2*am + 1)
+                - 2*gammaln(am + 1) - am*np.log(4.)) / 2
+    cur = (-1)**am * np.exp(log_norm) * np.sin(theta)**am
+    prev = np.zeros_like(cur)
+    cosine = np.cos(theta)
+    for degree in range(am + 1, l + 1):
+        den = degree**2 - am**2
+        a = np.sqrt((4*degree**2 - 1) / den)
+        b = (np.sqrt((2*degree+1) * ((degree-1)**2-am**2) / ((2*degree-3)*den))
+             if degree > am + 1 else 0.)
+        prev, cur = cur, a*cosine*cur - b*prev
+    y = cur * np.exp(1j * am * np.asarray(phi, float))
     return (-1) ** am * np.conj(y) if m < 0 else y
 
 
@@ -225,10 +257,8 @@ def hydrogen_density_xz(n, l, m, extent=None, points=300, a0=1.0):
 
 def gaussian_wavepacket_2d(x, y, x0=0.0, y0=0.0, sigma_x=1.0, sigma_y=1.0, kx=0.0, ky=0.0):
     """Normalised 2D Gaussian packet on the grid ``meshgrid(x, y)`` (shape ``(ny, nx)``)."""
-    X, Y = np.meshgrid(x, y)
-    psi = np.exp(-((X - x0) ** 2) / (4 * sigma_x**2) - ((Y - y0) ** 2) / (4 * sigma_y**2)
-                 + 1j * (kx * X + ky * Y))
-    return psi / np.sqrt(np.sum(np.abs(psi) ** 2) * (x[1] - x[0]) * (y[1] - y[0]))
+    return (gaussian_wavepacket(y, y0, sigma_y, ky)[:, None]
+            * gaussian_wavepacket(x, x0, sigma_x, kx)[None, :])
 
 
 def split_step_2d(psi0, x, y, V, dt, steps, m=1.0, hbar=1.0, save_every=None):
@@ -237,20 +267,26 @@ def split_step_2d(psi0, x, y, V, dt, steps, m=1.0, hbar=1.0, save_every=None):
     ``save_every`` defaults to saving only the first and last states.
     Returns ``(times, psi)`` with ``psi.shape == (n_saved, ny, nx)``.
     """
-    save_every = save_every or steps
+    stride = save_every or max(1, steps)
+    saved, times = [], []
+    for step, psi in enumerate(_split_step_2d_states(psi0, x, y, V, dt, steps, m, hbar)):
+        if step % stride == 0:
+            times.append(step * dt)
+            saved.append(psi)
+    return np.array(times), np.array(saved)
+
+
+def _split_step_2d_states(psi0, x, y, V, dt, steps, m, hbar):
     kx = 2 * np.pi * np.fft.fftfreq(len(x), x[1] - x[0])
     ky = 2 * np.pi * np.fft.fftfreq(len(y), y[1] - y[0])
     KX, KY = np.meshgrid(kx, ky)
     half_potential = np.exp(-0.5j * np.asarray(V, complex) * dt / hbar)
     kinetic = np.exp(-0.5j * hbar * (KX**2 + KY**2) * dt / m)
     psi = np.asarray(psi0, complex).copy()
-    times, saved = [0.0], [psi.copy()]
-    for s in range(1, steps + 1):
+    yield psi
+    for _ in range(steps):
         psi = half_potential * np.fft.ifft2(kinetic * np.fft.fft2(half_potential * psi))
-        if s % save_every == 0:
-            times.append(s * dt)
-            saved.append(psi.copy())
-    return np.array(times), np.array(saved)
+        yield psi
 
 
 def absorbing_layer(coords, width, strength=2.0):
@@ -296,8 +332,21 @@ def double_slit_experiment(n=256, k0=3.0, separation=5.0, slit_width=1.0, screen
     V = double_slit_potential(x, y, separation=separation, slit_width=slit_width)
     V = V + absorbing_layer((x, y), width=8.0, strength=2.0)
     psi0 = gaussian_wavepacket_2d(x, y, x0=-8.0, sigma_x=2.5, sigma_y=8.0, kx=k0)
-    times, psi = split_step_2d(psi0, x, y, V, dt=dt, steps=int(round(t_max / dt)), save_every=save_every)
+    steps = int(round(t_max / dt))
+    stride = save_every or max(1, steps)
     ix = np.argmin(np.abs(x - screen_x))
-    screen = (np.abs(psi[:, :, ix]) ** 2).sum(axis=0)
+    screen = np.zeros_like(y)
+    saved, times = [], []
+    for step, state in enumerate(_split_step_2d_states(psi0, x, y, V, dt, steps, 1., 1.)):
+        weight = 0.5 if step in (0, steps) else 1.
+        if steps:
+            screen += dt * weight * np.abs(state[:, ix])**2
+        if step % stride == 0:
+            times.append(step * dt)
+            saved.append(state)
+    times, psi = np.array(times), np.array(saved)
+    peak = screen.max()
+    if peak > 0:
+        screen /= peak
     return {"x": x, "y": y, "times": times, "psi": psi, "V": V.real,
-            "screen": screen / screen.max(), "screen_x": x[ix]}
+            "screen": screen, "screen_x": x[ix]}

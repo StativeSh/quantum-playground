@@ -55,6 +55,12 @@ def test_double_pendulum_conserves_energy():
     _, y = mechanics.double_pendulum([1.5, 1.0, 0.0, 0.0], t_max=10)
     e = mechanics.double_pendulum_energy(y)
     assert np.ptp(e) < 1e-6
+    # At release the mass matrix times angular acceleration equals gravity torque.
+    a, b = 1.5, 1.
+    mass = [[2., np.cos(a-b)], [np.cos(a-b), 1.]]
+    acceleration = np.linalg.solve(mass, -9.81*np.array([2*np.sin(a), np.sin(b)]))
+    _, early = mechanics.double_pendulum([a, b, 0, 0], t_max=1e-5, n=2)
+    np.testing.assert_allclose(early[-1, 2:]/1e-5, acceleration, atol=1e-7)
 
 
 @pytest.mark.parametrize("m1, m2, l1, l2", [(1.0, 1.0, 1.0, 1.0), (2.0, 0.5, 1.5, 0.7)])
@@ -95,7 +101,10 @@ def test_integrator_orders():
     exact = np.exp(-1.0)
     err_euler = abs(integrators.euler_trajectory(f, [1.0], t)[1][-1, 0] - exact)
     err_rk4 = abs(integrators.rk4_trajectory(f, [1.0], t)[1][-1, 0] - exact)
-    assert err_rk4 < 1e-9 < 1e-3 < err_euler
+    for method, fine, expected_order in ((integrators.euler_trajectory, err_euler, 1),
+                                         (integrators.rk4_trajectory, err_rk4, 4)):
+        coarse = abs(method(f, [1.0], t[::2])[1][-1, 0] - exact)
+        assert np.log2(coarse/fine) == pytest.approx(expected_order, abs=0.05)
 
 
 def test_verlet_energy_bounded_over_long_run():
@@ -104,6 +113,8 @@ def test_verlet_energy_bounded_over_long_run():
     x, v = state.T
     energy = 0.5 * v**2 + 0.5 * x**2
     assert np.ptp(energy) < 1e-3
+    np.testing.assert_allclose(x, np.cos(t), atol=0.001)
+    np.testing.assert_allclose(v, -np.sin(t), atol=0.001)
 
 
 def test_solve_complex_rotation():

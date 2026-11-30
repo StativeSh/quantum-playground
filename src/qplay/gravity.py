@@ -14,7 +14,7 @@ def _sources(point, masses, positions):
     displacement = np.atleast_2d(displacement)
     if len(displacement) != len(masses):
         raise ValueError("supply one position per mass")
-    radius = np.linalg.norm(displacement, axis=1)
+    radius = np.hypot.reduce(displacement, axis=1)
     if np.any(radius == 0):
         raise ValueError("point-source field is singular at the source")
     return displacement, masses, radius
@@ -23,7 +23,8 @@ def _sources(point, masses, positions):
 def field(point: ArrayLike, masses: ArrayLike, positions: ArrayLike) -> NDArray[np.float64]:
     r"""Acceleration at a point, $\mathbf g=-G\sum_i M_i\mathbf r_i/r_i^3$, with displacement from each source."""
     r, m, distance = _sources(point, masses, positions)
-    return -G * ((m / distance**3)[:, None] * r).sum(axis=0)
+    strength = (-G * m / distance) / distance
+    return (strength[:, None] * (r / distance[:, None])).sum(axis=0)
 
 
 def potential(point: ArrayLike, masses: ArrayLike, positions: ArrayLike) -> float:

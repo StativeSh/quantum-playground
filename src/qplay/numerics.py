@@ -29,8 +29,8 @@ def bisect(f, a, b, tol=1e-12, max_iter=200):
     if np.sign(fa) == np.sign(fb):
         raise ValueError("f(a) and f(b) must have opposite signs")
     for _ in range(max_iter):
-        mid = 0.5 * (a + b)
-        if 0.5 * (b - a) < tol or mid in (a, b):  # converged, or no float left between a and b
+        mid = a + (b - a) / 2 if np.signbit(a) == np.signbit(b) else a / 2 + b / 2
+        if max(mid - a, b - mid) < tol or mid in (a, b):  # converged, or no float left between a and b
             return mid
         fm = _finite(f, mid)
         if fm == 0:
@@ -79,7 +79,7 @@ def simpson(f, a, b, n=1000):
     if n % 2:
         n += 1
     x = np.linspace(a, b, n + 1)
-    y = f(x)
+    y = np.broadcast_to(f(x), x.shape)
     return (b - a) / (3 * n) * (y[0] + y[-1] + 4 * y[1:-1:2].sum() + 2 * y[2:-1:2].sum())
 
 

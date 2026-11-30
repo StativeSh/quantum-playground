@@ -54,20 +54,24 @@ def lyapunov_logistic(r, n=20000, x0=0.4, n_transient=200):
         x = r * x * (1 - x)
     total = 0.0
     for _ in range(n):
+        multiplier = abs(r * (1 - 2 * x))
+        if multiplier == 0:
+            return -np.inf
+        total += np.log(multiplier)
         x = r * x * (1 - x)
-        total += np.log(abs(r * (1 - 2 * x)) + 1e-300)
     return total / n
 
 
 def escape_time(c, max_iter=100, z0=0.0):
-    """Iterations of $z\\to z^2+c$ before $|z|>2$ (``max_iter`` if it never escapes)."""
+    """Iterations of $z\\to z^2+c$ before exceeding the escape radius $\\max(2, |c|)$ (``max_iter`` if it never escapes)."""
     c = np.asarray(c, complex)
     z = np.broadcast_to(np.asarray(z0, complex), c.shape).copy()
     count = np.full(c.shape, max_iter, dtype=int)
     alive = np.ones(c.shape, dtype=bool)
+    radius = np.maximum(2., np.abs(c))
     for i in range(max_iter):
         z[alive] = z[alive] ** 2 + c[alive]
-        escaped = alive & (np.abs(z) > 2)
+        escaped = alive & (np.abs(z) > radius)
         count[escaped] = i
         alive &= ~escaped
     return count

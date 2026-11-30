@@ -16,10 +16,10 @@ Here $V$ is the volume the centres can reach: a box of side $L - 2r$.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from heapq import heappop, heappush
 
 import numpy as np
-from scipy.spatial import cKDTree
-from scipy.special import gamma as gamma_fn
+from scipy.special import gamma as gamma_fn, gammaln, xlogy
 
 __all__ = [
     "maxwell_boltzmann_speed", "mean_speed", "rms_speed", "kinetic_temperature", "GasRun",
@@ -30,13 +30,17 @@ __all__ = [
 def maxwell_boltzmann_speed(v, kT, m=1.0, dim=3):
     r"""Maxwell-Boltzmann speed distribution $f(v)$ in ``dim`` dimensions (normalised on $v\ge0$)."""
     v = np.asarray(v, float)
-    surface = 2 * np.pi ** (dim / 2) / gamma_fn(dim / 2)
-    return surface * v ** (dim - 1) * (m / (2 * np.pi * kT)) ** (dim / 2) * np.exp(-m * v**2 / (2 * kT))
+    kT, m = np.asarray(kT, float), np.asarray(m, float)
+    if np.any(kT <= 0) or np.any(m <= 0) or dim < 1:
+        raise ValueError("positive temperature, mass and dimension are required")
+    log_scale = np.log(2.) - gammaln(dim / 2) + dim / 2 * np.log(m / (2 * kT))
+    log_pdf = log_scale + xlogy(dim - 1, np.maximum(v, 0)) - m * v**2 / (2 * kT)
+    return np.where(v >= 0, np.exp(log_pdf), 0.)
 
 
 def mean_speed(kT, m=1.0, dim=3):
     r"""$\langle v\rangle = \sqrt{2k_BT/m}\;\Gamma\!\left(\tfrac{d+1}{2}\right)/\Gamma\!\left(\tfrac d2\right)$; in 3D, $\sqrt{8k_BT/\pi m}$."""
-    return np.sqrt(2 * kT / m) * gamma_fn((dim + 1) / 2) / gamma_fn(dim / 2)
+    return np.sqrt(2 * kT / m) * np.exp(gammaln((dim + 1) / 2) - gammaln(dim / 2))
 
 
 def rms_speed(kT, m=1.0, dim=3):
@@ -44,10 +48,18 @@ def rms_speed(kT, m=1.0, dim=3):
     return np.sqrt(dim * kT / m)
 
 
-def kinetic_temperature(velocities, m=1.0):
-    r"""$k_BT = m\langle v^2\rangle/d$ from velocities of shape ``(N, d)`` (or ``(..., N, d)``)."""
+def kinetic_temperature(velocities, m=1.0, *, bulk_velocity=None):
+    r"""$k_BT = m\langle v^2\rangle/d$ from peculiar velocities in an ensemble of shape ``(..., N, d)``.
+
+    Subtract the ensemble mean unless the bulk velocity is known and supplied."""
     v = np.asarray(velocities, float)
-    return m * (v**2).sum(-1).mean(-1) / v.shape[-1]
+    if bulk_velocity is None:
+        flow = v.mean(axis=-2, keepdims=True)
+    else:
+        flow = np.asarray(bulk_velocity)
+        if flow.ndim > 1 and flow.shape == v.shape[:-2] + (v.shape[-1],):
+            flow = np.expand_dims(flow, axis=-2)
+    return m * ((v - flow)**2).sum(-1).mean(-1) / v.shape[-1]
 
 
 @dataclass
@@ -95,7 +107,7 @@ class GasRun:
 
     def temperature(self):
         """Kinetic temperature (constant: collisions are elastic)."""
-        return float(kinetic_temperature(self.velocities[0], self.m))
+        return float(kinetic_temperature(self.velocities[0], self.m, bulk_velocity=0.))
 
     def speeds(self, start=0):
         """All molecular speeds from saved index ``start`` onwards, flattened."""
@@ -124,45 +136,86 @@ def gas_box(n=400, dim=3, L=1.0, radius=0.02, speed=1.0, m=1.0, t_max=5.0, dt=No
     speeds spread out into the Maxwell-Boltzmann distribution. Collisions swap the velocity
     components along the line of centres, which conserves energy and momentum exactly.
 
+    Collisions are resolved at contact between saved times. The sampling step
     ``dt`` defaults to a tenth of the time to travel one radius. Returns a :class:`GasRun`.
     """
+    if n < 1 or dim < 1 or not 0 <= 2 * radius < L or speed < 0 or m <= 0:
+        raise ValueError("require positive box clearance, mass and particle count, and nonnegative speed")
     rng = np.random.default_rng(seed)
     pos = _place(n, dim, L, radius, rng)
     vel = rng.normal(size=(n, dim))
     vel *= speed / np.linalg.norm(vel, axis=1, keepdims=True)
-    dt = 0.1 * radius / speed if dt is None else dt
+    if dt is None:
+        dt = 0.1 * radius / speed if min(speed, radius) > 0 else (t_max or 1.) / max(1, save_every)
+    if dt <= 0 or t_max < 0 or save_every < 1:
+        raise ValueError("require a positive sampling step and nonnegative duration")
     steps = int(np.ceil(t_max / dt))
-    dt = t_max / steps
-
-    n_saved = steps // save_every + 1
-    P = np.empty((n_saved, n, dim))
+    if steps:
+        dt = t_max / steps
+    t = np.arange(0, steps + 1, save_every) * dt
+    P = np.empty((len(t), n, dim))
     V = np.empty_like(P)
-    J = np.zeros(n_saved)
-    C = np.zeros(n_saved, dtype=int)
+    J = np.zeros(len(t))
+    C = np.zeros(len(t), dtype=int)
     P[0], V[0] = pos, vel
-    impulse, collisions = 0.0, 0
+
+    # Each prediction carries the collision counts of the particles involved.
+    # An intervening collision invalidates only their old predictions.
+    events = []
+    generation = np.zeros(n, dtype=int)
+    now = impulse = 0.
+    collisions = 0
     lo, hi = radius, L - radius
 
-    for step in range(1, steps + 1):
-        pos += vel * dt
-        for wall, outside in ((lo, pos < lo), (hi, pos > hi)):
-            if outside.any():
-                impulse += 2 * m * np.abs(vel[outside]).sum()
-                pos[outside] = 2 * wall - pos[outside]
-                vel[outside] *= -1
-        pairs = cKDTree(pos).query_pairs(2 * radius, output_type="ndarray")
-        for i, j in pairs:
-            d = pos[i] - pos[j]
-            dv = vel[i] - vel[j]
-            approach = d @ dv
-            if approach < 0:                      # only if they are moving together
-                kick = (approach / (d @ d)) * d
+    def predict(i, partners):
+        with np.errstate(divide="ignore", invalid="ignore"):
+            wall_dt = np.where(vel[i] > 0, (hi - pos[i]) / vel[i],
+                               np.where(vel[i] < 0, (lo - pos[i]) / vel[i], np.inf))
+        axis = int(np.argmin(wall_dt))
+        hit = now + max(0., wall_dt[axis])
+        if hit <= t[-1]:
+            heappush(events, (hit, i, -1-axis, generation[i], 0))
+
+        # First approaching root of |r + v Δt|² = (2r_ball)².
+        if radius == 0:
+            return
+        r = pos[partners] - pos[i]
+        v = vel[partners] - vel[i]
+        approach = np.einsum("ij,ij->i", r, v)
+        gap = np.einsum("ij,ij->i", r, r) - (2 * radius)**2
+        discriminant = approach**2 - np.einsum("ij,ij->i", v, v) * gap
+        possible = (approach < 0) & (discriminant > 0)
+        times = now + np.maximum(gap[possible], 0) / (
+            -approach[possible] + np.sqrt(discriminant[possible]))
+        for when, j in zip(times, partners[possible]):
+            if when <= t[-1]:
+                heappush(events, (when, i, j, generation[i], generation[j]))
+
+    indices = np.arange(n)
+    for i in range(n):
+        predict(i, indices[i+1:])
+    for k, until in enumerate(t[1:], 1):
+        while events and events[0][0] <= until:
+            when, i, j, gi, gj = heappop(events)
+            if generation[i] != gi or (j >= 0 and generation[j] != gj):
+                continue
+            pos += vel * (when - now)
+            now = when
+            generation[i] += 1
+            if j < 0:
+                axis = -1-j
+                pos[i, axis] = hi if vel[i, axis] > 0 else lo
+                impulse += 2 * m * abs(vel[i, axis])
+                vel[i, axis] *= -1
+            else:
+                normal = pos[i] - pos[j]
+                kick = ((vel[i] - vel[j]) @ normal) / (normal @ normal) * normal
                 vel[i] -= kick
                 vel[j] += kick
                 collisions += 1
-        if step % save_every == 0:
-            k = step // save_every
-            P[k], V[k], J[k], C[k] = pos, vel, impulse, collisions
-
-    t = np.arange(n_saved) * save_every * dt
+                generation[j] += 1
+                predict(j, indices[(indices != j) & (indices != i)])
+            predict(i, indices[indices != i])
+        P[k] = pos + vel * (until - now)
+        V[k], J[k], C[k] = vel, impulse, collisions
     return GasRun(t, P, V, J, C, L, radius, m)

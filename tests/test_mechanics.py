@@ -55,6 +55,31 @@ def test_double_pendulum_conserves_energy():
     _, y = mechanics.double_pendulum([1.5, 1.0, 0.0, 0.0], t_max=10)
     e = mechanics.double_pendulum_energy(y)
     assert np.ptp(e) < 1e-6
+    # At release the mass matrix times angular acceleration equals gravity torque.
+    a, b = 1.5, 1.
+    mass = [[2., np.cos(a-b)], [np.cos(a-b), 1.]]
+    acceleration = np.linalg.solve(mass, -9.81*np.array([2*np.sin(a), np.sin(b)]))
+    _, early = mechanics.double_pendulum([a, b, 0, 0], t_max=1e-5, n=2)
+    np.testing.assert_allclose(early[-1, 2:]/1e-5, acceleration, atol=1e-7)
+
+
+@pytest.mark.parametrize("m1, m2, l1, l2", [(1.0, 1.0, 1.0, 1.0), (2.0, 0.5, 1.5, 0.7)])
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_double_pendulum_small_angle_normal_modes(m1, m2, l1, l2, sign):
+    r"""Started from rest in a normal mode, the linearised solution is $\theta_0\cos\omega t$.
+
+    $\omega^2$ solves $m_1 l_1 l_2\omega^4 - (m_1+m_2)g(l_1+l_2)\omega^2 + (m_1+m_2)g^2 = 0$, and
+    the mode shape is $\theta_2/\theta_1 = (m_1+m_2)(g-\omega^2 l_1)/(\omega^2 m_2 l_2)$.
+    """
+    g, eps = 9.81, 1e-4
+    a, b, c = m1 * l1 * l2, -(m1 + m2) * g * (l1 + l2), (m1 + m2) * g**2
+    w2 = (-b + sign * np.sqrt(b**2 - 4 * a * c)) / (2 * a)
+    ratio = (m1 + m2) * (g - w2 * l1) / (w2 * m2 * l2)
+    t, y = mechanics.double_pendulum([eps, eps * ratio, 0.0, 0.0], m1, m2, l1, l2, g,
+                                     t_max=5 * 2 * np.pi / np.sqrt(w2), n=500)
+    expected = np.cos(np.sqrt(w2) * t)
+    assert np.allclose(y[:, 0] / eps, expected, atol=1e-5)
+    assert np.allclose(y[:, 1] / (eps * ratio), expected, atol=1e-5)
 
 
 def test_circular_orbit_closes():
@@ -76,7 +101,10 @@ def test_integrator_orders():
     exact = np.exp(-1.0)
     err_euler = abs(integrators.euler_trajectory(f, [1.0], t)[1][-1, 0] - exact)
     err_rk4 = abs(integrators.rk4_trajectory(f, [1.0], t)[1][-1, 0] - exact)
-    assert err_rk4 < 1e-9 < 1e-3 < err_euler
+    for method, fine, expected_order in ((integrators.euler_trajectory, err_euler, 1),
+                                         (integrators.rk4_trajectory, err_rk4, 4)):
+        coarse = abs(method(f, [1.0], t[::2])[1][-1, 0] - exact)
+        assert np.log2(coarse/fine) == pytest.approx(expected_order, abs=0.05)
 
 
 def test_verlet_energy_bounded_over_long_run():
@@ -85,6 +113,8 @@ def test_verlet_energy_bounded_over_long_run():
     x, v = state.T
     energy = 0.5 * v**2 + 0.5 * x**2
     assert np.ptp(energy) < 1e-3
+    np.testing.assert_allclose(x, np.cos(t), atol=0.001)
+    np.testing.assert_allclose(v, -np.sin(t), atol=0.001)
 
 
 def test_solve_complex_rotation():

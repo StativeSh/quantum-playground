@@ -7,6 +7,12 @@
 - Added unweighted straight-line fits with coefficient standard errors and an optional fixed zero intercept.
 - Documented the 0.3 compatibility interfaces scheduled for removal in 2.0.0.
 
+Hard-sphere collisions now occur at contact, including repeated wall impacts between samples. The double-slit screen integrates every solver step independently of saved frames. Passive RC trajectories resolve small charges, and the zero-inductance series circuit uses the RC equations.
+
+Hydrogen level energies and vacuum wavelengths now default to the proton reduced mass. Pass `nuclear_mass=np.inf` for the fixed-nucleus convention. The atomic fine-structure functions retain their documented fixed-nucleus model. `kinetic_temperature` subtracts the ensemble bulk velocity by default. Pass `bulk_velocity=0` for velocities already in the gas rest frame.
+
+Point-charge fields and potentials are infinite or undefined at a charge's own position instead of zero, and several functions now reject inputs outside their model (for example an angular momentum $j$ that is not a multiple of 1/2) with a clear error. Because defaults and returned values change, this is a minor release.
+
 ## 1.0.1
 
 Lessons 1, 2, 3, 6 and 11, the demos and the figure-eight animation now use the 1.0 trajectory functions, so learners no longer see deprecation warnings. Lessons 1–11 upgrade an older installation, as lessons 12–17 already did. The test suite fails if repository code calls a deprecated name.

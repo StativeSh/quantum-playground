@@ -28,6 +28,8 @@ def solve(
     Returns ``(t, y)`` with ``y.shape == (n, len(y0))``.
     """
     t_eval = np.linspace(t_span[0], t_span[1], n)
+    if t_span[0] == t_span[1]:
+        return t_eval, np.tile(np.atleast_1d(y0), (n, 1))
     sol = solve_ivp(f, t_span, np.atleast_1d(np.asarray(y0)), t_eval=t_eval,
                     method=method, rtol=rtol, atol=atol, **kwargs)
     if not sol.success:
@@ -43,7 +45,7 @@ def euler_trajectory(
     Return time and a state matrix with columns for solution components.
     """
     t = np.asarray(t, float)
-    y = np.empty((len(t), np.size(y0)))
+    y = np.empty((len(t), np.size(y0)), dtype=np.result_type(np.asarray(y0), float))
     y[0] = y0
     for i in range(len(t) - 1):
         y[i + 1] = y[i] + (t[i + 1] - t[i]) * np.asarray(f(t[i], y[i]))
@@ -65,7 +67,7 @@ def rk4_trajectory(
     Return time and a state matrix with columns for solution components.
     """
     t = np.asarray(t, float)
-    y = np.empty((len(t), np.size(y0)))
+    y = np.empty((len(t), np.size(y0)), dtype=np.result_type(np.asarray(y0), float))
     y[0] = y0
     for i in range(len(t) - 1):
         h = t[i + 1] - t[i]

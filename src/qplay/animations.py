@@ -78,7 +78,7 @@ def wavepacket_anim(n_frames):
 
     def update(i):
         line.set_data(x, np.abs(psi[i]) ** 2)
-        real.set_data(x, psi[i].real * 0.6)
+        real.set_data(x, psi[i].real)
         label.set_text(rf"$|\psi|^2$ and Re $\psi$,  t = {times[i]:.1f}")
 
     return fig, update, range(min(n_frames, len(psi)))

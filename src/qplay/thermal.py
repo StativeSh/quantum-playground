@@ -26,4 +26,6 @@ def cooling(time: ArrayLike, initial: float, ambient: float, rate: float) -> np.
     r"""Newton cooling with constant surroundings, $T=T_a+(T_i-T_a)e^{-kt}$, with $k$ in inverse seconds."""
     if rate < 0:
         raise ValueError("rate must be nonnegative")
-    return ambient + (initial - ambient) * np.exp(-rate * np.asarray(time, float))
+    kt = rate * np.asarray(time, float)
+    return np.where(kt < 0.5, initial + (initial - ambient) * np.expm1(-kt),
+                    ambient + (initial - ambient) * np.exp(-kt))

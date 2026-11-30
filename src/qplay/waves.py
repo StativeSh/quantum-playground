@@ -8,6 +8,7 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import ArrayLike
 from scipy import sparse
+from scipy.fft import dst, idst
 from scipy.integrate import quad
 from scipy.sparse.linalg import splu
 
@@ -26,7 +27,13 @@ def wave_1d(u0, x, c=1.0, t_max=1.0, v0=None, cfl=0.9):
     """Leapfrog finite differences, fixed ends ($u=0$). Returns ``(t, u)``, ``u.shape == (nt, nx)``."""
     x = np.asarray(x, float)
     dx = x[1] - x[0]
-    nt = int(np.ceil(t_max * c / (cfl * dx)))
+    if t_max == 0 or c == 0:
+        t = np.array([0.]) if t_max == 0 else np.array([0., t_max])
+        vel = 0. if v0 is None else _sample(v0, x)
+        u = np.zeros((len(t), len(x))) + _sample(u0, x) + t[:, None] * vel
+        u[:, [0, -1]] = 0.
+        return t, u
+    nt = int(np.ceil(t_max * abs(c) / (cfl * dx)))
     dt = t_max / nt
     r2 = (c * dt / dx) ** 2
     u = np.zeros((nt + 1, len(x)))
@@ -42,22 +49,34 @@ def wave_1d(u0, x, c=1.0, t_max=1.0, v0=None, cfl=0.9):
 
 
 def heat_1d(u0, x, alpha=1.0, t_max=0.1, nt=200):
-    """Crank-Nicolson heat equation with $u=0$ at both ends. Returns ``(t, u)``."""
+    """Heat diffusion with fixed zero endpoints. Returns ``(t, u)``.
+
+    Use Crank–Nicolson on resolved steps and exact discrete sine-mode
+    propagation when the requested output interval exceeds dx²/alpha."""
     x = np.asarray(x, float)
     dx = x[1] - x[0]
     dt = t_max / nt
     r = alpha * dt / (2 * dx**2)
     n = len(x) - 2
+    times = np.linspace(0, t_max, nt + 1)
+    u = np.zeros((nt + 1, len(x)))
+    u[0] = _sample(u0, x)
+    u[0, [0, -1]] = 0.0
+    if r > 0.5:
+        # Coarse CN steps can create negative temperatures. Propagate the
+        # same discrete Dirichlet Laplacian exactly in its sine eigenbasis.
+        modes = np.arange(1, n + 1)
+        rates = 4 * alpha * (np.sin(np.pi * modes / (2*(n+1))) / dx)**2
+        coefficients = dst(u[0, 1:-1], type=1)
+        u[1:, 1:-1] = idst(coefficients * np.exp(-times[1:, None] * rates), type=1)
+        return times, u
     ones = np.ones(n - 1)
     lhs = sparse.diags([-r * ones, (1 + 2 * r) * np.ones(n), -r * ones], [-1, 0, 1], format="csc")
     rhs = sparse.diags([r * ones, (1 - 2 * r) * np.ones(n), r * ones], [-1, 0, 1], format="csr")
     lu = splu(lhs)
-    u = np.zeros((nt + 1, len(x)))
-    u[0] = _sample(u0, x)
-    u[0, [0, -1]] = 0.0
     for k in range(nt):
         u[k + 1, 1:-1] = lu.solve(rhs @ u[k, 1:-1])
-    return np.linspace(0, t_max, nt + 1), u
+    return times, u
 
 
 def fourier_coefficients(f, period, n_terms, points=None):
@@ -118,7 +137,9 @@ def image_distance(focal_length: float, object_distance: float) -> float:
         raise ValueError("require a positive object distance and nonzero focal length")
     if object_distance == focal_length:
         return np.inf
-    return 1 / (1 / focal_length - 1 / object_distance)
+    if np.isinf(object_distance):
+        return focal_length
+    return focal_length * (object_distance / (object_distance - focal_length))
 
 
 def refraction(theta: float, n1: float, n2: float) -> float | None:

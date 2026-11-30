@@ -17,6 +17,7 @@ def test_induction_and_fields():
 def test_gravity_symmetry_and_energy():
     m = 1/G
     np.testing.assert_allclose(gravity.field([0, 0], [m, m], [[-2, 0], [2, 0]]), [0, 0])
+    np.testing.assert_allclose(gravity.field([2, 0], [m], [[0, 0]]), [-0.25, 0])
     assert gravity.potential([2, 0], [m], [[0, 0]]) == pytest.approx(-.5)
     assert gravity.escape_speed(m, 2)**2 / 2 == pytest.approx(.5)
     assert gravity.synchronous_radius(m, 2*np.pi) == pytest.approx(1)

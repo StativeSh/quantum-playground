@@ -37,6 +37,8 @@ def ising(L=64, T=2.0, sweeps=500, J=1.0, h=0.0, start="cold", seed=None, snapsh
     Returns ``(spins, magnetisation_per_site, energy_per_site)``, with one entry per sweep.
     If ``snapshots`` is a list, a copy of the lattice is appended to it after every sweep.
     """
+    if T < 0:
+        raise ValueError("temperature must be nonnegative")
     if L % 2:
         raise ValueError("L must be even for the checkerboard update")
     rng = np.random.default_rng(seed)
@@ -48,7 +50,14 @@ def ising(L=64, T=2.0, sweeps=500, J=1.0, h=0.0, start="cold", seed=None, snapsh
         for mask in colours:
             nn = np.roll(s, 1, 0) + np.roll(s, -1, 0) + np.roll(s, 1, 1) + np.roll(s, -1, 1)
             dE = 2 * s * (J * nn + h)
-            flip = mask & (rng.random((L, L)) < np.exp(-dE / T))
+            if T == 0:
+                flip = mask & (dE <= 0)
+            else:
+                acceptance = np.exp(-np.maximum(dE, 0) / T)
+                if (J == 0 and h == 0) or np.isinf(T):
+                    # Make independent proposals when every move is accepted.
+                    acceptance *= 0.5
+                flip = mask & (rng.random((L, L)) < acceptance)
             s[flip] *= -1
         mags[k] = s.mean()
         energies[k] = ising_energy(s, J, h) / L**2

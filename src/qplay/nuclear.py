@@ -61,7 +61,21 @@ def bateman(N0, lambdas, t):
         # Switch evaluators before losing more than about three decimal digits.
         if not np.all(np.isfinite(weights)) or np.sum(np.abs(weights)) > 1000:
             return decay_chain(N0, lam, t)
-        N[:, k] = N0 * (np.exp(-t[:, None] * rates) @ weights)
+        if k == 0:
+            N[:, k] = N0 * np.exp(-t * rates[0])
+        elif k == 1:
+            slow, fast = sorted(rates)
+            gap = fast - slow
+            N[:, k] = N0 * (rates[0] / gap) * np.exp(-slow * t) * -np.expm1(-gap * t)
+        else:
+            terms = np.exp(-t[:, None] * rates) * weights
+            value = terms.sum(axis=1)
+            # Tiny populations can lose relative accuracy even with modest weights.
+            magnitude = np.abs(terms).sum(axis=1)
+            cancelled = (t != 0) & (magnitude > 0) & (np.abs(value) <= 1e-5 * magnitude)
+            N[:, k] = N0 * np.where(t == 0, 0., value)
+            if np.any(cancelled):
+                N[cancelled, k] = decay_chain(N0, rates, t[cancelled])[:, -1]
     return N
 
 
@@ -82,6 +96,16 @@ def decay_chain(N0, lambdas, t):
     return np.array([expm_multiply(M * ti, n0) for ti in times]).reshape(len(times), len(lam))
 
 
+def _binomial_count(rng, counts, probability):
+    # Bin(Bin(n, a), b) has exactly the Bin(n, ab) distribution. Thinning in
+    # stages avoids tiny probabilities in older NumPy binomial samplers.
+    stage = 2.0**-16
+    while 0 < probability < stage and np.any(counts):
+        counts = rng.binomial(counts, stage)
+        probability /= stage
+    return rng.binomial(counts, probability)
+
+
 def simulate_decay(N0, lam, t, trials=1, seed=None):
     r"""Monte Carlo decay: in each step of length $\Delta t$ every nucleus decays with probability
     $1 - e^{-\lambda\Delta t}$. Returns integer counts of shape ``(trials, len(t))``.
@@ -91,8 +115,13 @@ def simulate_decay(N0, lam, t, trials=1, seed=None):
     N = np.empty((trials, len(t)), dtype=np.int64)
     N[:, 0] = N0
     for k in range(1, len(t)):
-        p = 1 - np.exp(-lam * (t[k] - t[k - 1]))
-        N[:, k] = N[:, k - 1] - rng.binomial(N[:, k - 1], p)
+        exposure = lam * (t[k] - t[k - 1])
+        previous = N[:, k - 1]
+        if exposure > np.log(2.):
+            N[:, k] = _binomial_count(rng, previous, np.exp(-exposure))
+        else:
+            losses = _binomial_count(rng, previous, -np.expm1(-exposure))
+            N[:, k] = previous - losses
     return N
 
 

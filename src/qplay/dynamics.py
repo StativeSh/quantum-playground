@@ -34,6 +34,10 @@ def classify_fixed_point(J, tol=1e-7):
 
     A ``"center"`` is only a center of the linearisation: nonlinear terms decide the real system.
     """
+    scale = np.max(np.abs(J))
+    if scale == 0:
+        return "degenerate"
+    J = np.asarray(J) / scale
     tau, delta = np.trace(J), np.linalg.det(J)
     if abs(delta) < tol:
         return "degenerate"
@@ -51,7 +55,7 @@ def fixed_points(f, guesses, tol=1e-9):
     for g in guesses:
         sol = root(lambda x: np.asarray(f(x), float), np.asarray(g, float), tol=1e-12)
         if sol.success and np.linalg.norm(f(sol.x)) < tol:
-            if not any(np.allclose(sol.x, p, atol=1e-6) for p in found):
+            if not any(np.allclose(sol.x, p, rtol=0, atol=tol) for p in found):
                 found.append(sol.x)
     return np.array(found)
 

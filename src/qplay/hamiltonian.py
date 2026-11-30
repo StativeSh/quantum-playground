@@ -39,24 +39,44 @@ def legendre_transform(L, qs_t, t):
     return sp.simplify(H.subs(sol[0])), qs, ps
 
 
-def to_numeric_rhs(H, qs, ps, params=None):
-    """``rhs(t, y)`` for ``y = [q_1..q_n, p_1..p_n]``, ready for ``integrators.solve``."""
+def _time_symbol(exprs, qs, ps, time):
+    if time is not None:
+        return time
+    free = set().union(*(e.free_symbols for e in exprs)) - set(qs) - set(ps)
+    return next((symbol for symbol in free if symbol.name == "t"), sp.Dummy("time"))
+
+
+def to_numeric_rhs(H, qs, ps, params=None, *, time=None):
+    """``rhs(t, y)`` for ``y = [q_1..q_n, p_1..p_n]``, ready for ``integrators.solve``.
+
+    Explicit time may be the symbol named ``t``, or supplied via ``time``."""
     qdot, pdot = hamilton_equations(H, qs, ps)
     exprs = [sp.sympify(e).subs(params or {}) for e in qdot + pdot]
-    f = sp.lambdify([*qs, *ps], exprs, "numpy")
+    time = _time_symbol(exprs, qs, ps, time)
+    f = sp.lambdify([time, *qs, *ps], exprs, "numpy")
 
-    def rhs(_t, y):
-        return np.array(f(*np.asarray(y, float)), dtype=float)
+    def rhs(t, y):
+        return np.array(f(t, *np.asarray(y, float)), dtype=float)
 
     return rhs
 
 
-def to_numeric_energy(H, qs, ps, params=None):
-    """Vectorised ``energy(y)`` for a history ``y`` with columns ``q..., p...``."""
-    f = sp.lambdify([*qs, *ps], sp.sympify(H).subs(params or {}), "numpy")
+def to_numeric_energy(H, qs, ps, params=None, *, time=None):
+    """Vectorised energy for states with columns ``q..., p...``.
 
-    def energy(y):
+    Call ``energy(y, t)`` with the sample times for an explicitly driven Hamiltonian.
+    Autonomous systems also accept ``energy(y)``.
+    """
+    expr = sp.sympify(H).subs(params or {})
+    time = _time_symbol([expr], qs, ps, time)
+    driven = time in expr.free_symbols
+    f = sp.lambdify([time, *qs, *ps], expr, "numpy")
+
+    def energy(y, t=None):
+        if driven and t is None:
+            raise ValueError("supply sample times for a time-dependent Hamiltonian")
         y = np.asarray(y, float)
-        return np.broadcast_to(f(*y.T), y.shape[:-1]) if y.ndim > 1 else f(*y)
+        values = f(t, *np.moveaxis(y, -1, 0))
+        return np.broadcast_to(values, y.shape[:-1]) if y.ndim > 1 else values
 
     return energy

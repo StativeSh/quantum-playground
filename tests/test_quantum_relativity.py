@@ -33,6 +33,8 @@ def test_free_packet_spreads_as_predicted():
     _, psi = quantum.split_step(psi0, x, np.zeros_like(x), dt=0.01, steps=200)
     rho = quantum.probability_density(psi[-1])
     assert np.sum(rho) * dx == pytest.approx(1.0, abs=1e-10)
+    # At the packet centre, free evolution also accumulates a signed phase.
+    assert np.angle(psi[-1, len(x)//2]) == pytest.approx(-np.pi/8, abs=1e-6)
     width = np.sqrt(np.sum(x**2 * rho) * dx)
     assert width == pytest.approx(np.sqrt(1 + (2 / 2) ** 2), rel=1e-4)  # t = 2
 
@@ -43,7 +45,7 @@ def test_ground_state_is_stationary_under_split_step():
     _, psi_n = quantum.solve_tise(V, x, n_states=1)
     psi0 = psi_n[0].astype(complex)
     _, psi = quantum.split_step(psi0, x, V, dt=0.005, steps=400)
-    assert np.allclose(np.abs(psi[-1]), np.abs(psi0), atol=2e-3)
+    np.testing.assert_allclose(psi[-1], np.exp(-1j) * psi0, atol=2e-3)
 
 
 def test_tunnelling_limits():
@@ -56,8 +58,8 @@ def test_tunnelling_limits():
 
 
 def test_hydrogen():
-    assert quantum.hydrogen_energy_eV(1) == pytest.approx(-13.6057, abs=1e-3)
-    assert quantum.hydrogen_wavelength_nm(3, 2) == pytest.approx(656.1, abs=0.5)  # H-alpha
+    assert quantum.hydrogen_energy_eV(1) == pytest.approx(-13.5983, abs=1e-4)
+    assert quantum.hydrogen_wavelength_nm(3, 2) == pytest.approx(656.47, abs=0.02)  # H-alpha
 
 
 def test_rabi_flip_and_norm():
@@ -65,6 +67,8 @@ def test_rabi_flip_and_norm():
     psi = quantum.evolve(omega / 2 * quantum.SIGMA_X, [1, 0], np.pi / omega)
     assert np.allclose(quantum.bloch_vector(psi), [0, 0, -1], atol=1e-12)
     assert np.linalg.norm(psi) == pytest.approx(1.0)
+    quarter = quantum.evolve(omega/2 * quantum.SIGMA_X, [1, 0], np.pi/(2*omega))
+    np.testing.assert_allclose(quantum.bloch_vector(quarter), [0, -1, 0], atol=1e-12)
 
 
 def test_velocity_addition_never_exceeds_c():
@@ -83,6 +87,7 @@ def test_time_dilation_and_contraction():
 def test_boost_preserves_interval_and_composes():
     event = np.array([3.0, 1.0, 2.0, -1.0])
     boosted = relativity.lorentz_boost(0.8) @ event
+    np.testing.assert_allclose(boosted, [11/3, -7/3, 2, -1])
     assert relativity.interval(boosted) == pytest.approx(relativity.interval(event))
     b1, b2 = 0.5, 0.7
     combined = relativity.lorentz_boost(b1) @ relativity.lorentz_boost(b2)
@@ -91,5 +96,6 @@ def test_boost_preserves_interval_and_composes():
 
 def test_doppler_and_kinetic_energy_limits():
     assert relativity.doppler_factor(0.0) == 1.0
+    assert relativity.doppler_factor(0.6) == pytest.approx(0.5)
     v = 1e3
     assert relativity.kinetic_energy(1.0, v) == pytest.approx(0.5 * v**2, rel=1e-6)

@@ -52,10 +52,10 @@ def to_numeric_rhs(L, qs, t, params=None):
     replace = {sp.diff(q, t): v for q, v in zip(qs, vs)}
     replace.update({q: x for q, x in zip(qs, xs)})
     acc = [a.subs(params or {}).xreplace(replace) for a in accelerations(L, qs, t)]
-    f = sp.lambdify([*xs, *vs], acc, "numpy")
+    f = sp.lambdify([t, *xs, *vs], acc, "numpy")
 
-    def rhs(_t, y):
+    def rhs(time, y):
         y = np.asarray(y, float)
-        return np.concatenate([y[n:], np.asarray(f(*y), float)])
+        return np.concatenate([y[n:], np.asarray(f(time, *y), float)])
 
     return rhs

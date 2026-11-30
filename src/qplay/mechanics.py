@@ -10,7 +10,7 @@ import warnings
 import numpy as np
 from numpy.typing import ArrayLike
 from scipy.integrate import solve_ivp
-from scipy.special import ellipk
+from scipy.special import ellipkm1
 
 from .integrators import solve
 
@@ -69,7 +69,11 @@ def pendulum(theta0=1.0, omega0=0.0, g=9.81, length=1.0, t_max=10.0, n=500):
 
 def pendulum_period(theta0, g=9.81, length=1.0):
     r"""Exact period $T = 4\sqrt{L/g}\,K(\sin^2(\theta_0/2))$, released from rest."""
-    return 4 * np.sqrt(length / g) * ellipk(np.sin(theta0 / 2) ** 2)
+    # Use the complementary parameter directly when the release is near upright.
+    theta = np.asarray(theta0)
+    complementary = np.where(np.abs(np.remainder(theta, 2 * np.pi)) == np.pi,
+                             0.0, np.cos(theta / 2)**2)
+    return 4 * np.sqrt(length / g) * ellipkm1(complementary)
 
 
 def double_pendulum(
@@ -80,8 +84,8 @@ def double_pendulum(
     def rhs(_, s):
         th1, th2, w1, w2 = s
         d = th1 - th2
-        den = 2 * m1 + m2 - m2 * np.cos(2 * d)
-        a1 = (-g * (2 * m1 + m2) * np.sin(th1) - m2 * g * np.sin(th1 - 2 * th2)
+        den = 2 * (m1 + m2 * np.sin(d)**2)
+        a1 = (-2 * g * (m1 * np.sin(th1) + m2 * np.cos(th2) * np.sin(d))
               - 2 * np.sin(d) * m2 * (w2**2 * l2 + w1**2 * l1 * np.cos(d))) / (l1 * den)
         a2 = (2 * np.sin(d) * (w1**2 * l1 * (m1 + m2) + g * (m1 + m2) * np.cos(th1)
                                + w2**2 * l2 * m2 * np.cos(d))) / (l2 * den)
@@ -127,10 +131,25 @@ def projectile_trajectory(
 
     ground.terminal = True
     ground.direction = -1
-    sol = solve_ivp(rhs, (0, 1e4), [0, h0, speed * np.cos(ang), speed * np.sin(ang)],
-                    events=ground, dense_output=True, rtol=1e-10, atol=1e-12)
-    if len(sol.t_events[0]) == 0:
+    vx, vy = speed * np.cos(ang), speed * np.sin(ang)
+    if h0 < 0 or drag < 0 or g < 0:
+        raise ValueError("height, drag and downward gravity must be nonnegative")
+    if g == 0 and vy >= 0 and (h0 > 0 or vy > 0):
         raise RuntimeError("projectile never landed")
+    if g > 0:
+        root = np.hypot(vy, np.sqrt(2 * g * h0))
+        flight = (vy + root) / g if vy >= 0 else 2 * h0 / (root - vy)
+    else:
+        flight = -h0 / vy if vy < 0 else 0.
+    horizon = max(1., 1.01 * flight)
+    while True:
+        sol = solve_ivp(rhs, (0, horizon), [0, h0, vx, vy], events=ground,
+                        dense_output=True, rtol=1e-10, atol=1e-12)
+        if sol.t_events[0].size:
+            break
+        if not sol.success:
+            raise RuntimeError(sol.message)
+        horizon *= 2
     t = np.linspace(0, sol.t_events[0][0], n)
     s = sol.sol(t)
     return t, s.T

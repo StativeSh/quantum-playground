@@ -2,6 +2,11 @@
 
 ## 1.1.0
 
+- Added fixed-string harmonics, fringe spacing, photoelectric energies and thresholds, capacitor energy, and reaction energy from total nuclear binding energies.
+- Added crossed-field selector speed, gyroradius, rod braking time flux linkage, circular orbit speed and period, de Broglie wavelength, and the Lorenz Hopf threshold.
+- Added unweighted straight-line fits with coefficient standard errors and an optional fixed zero intercept.
+- Documented the 0.3 compatibility interfaces scheduled for removal in 2.0.0.
+
 Hard-sphere collisions now occur at contact, including repeated wall impacts between samples. The double-slit screen integrates every solver step independently of saved frames. Passive RC trajectories resolve small charges, and the zero-inductance series circuit uses the RC equations.
 
 Hydrogen level energies and vacuum wavelengths now default to the proton reduced mass. Pass `nuclear_mass=np.inf` for the fixed-nucleus convention. The atomic fine-structure functions retain their documented fixed-nucleus model. `kinetic_temperature` subtracts the ensemble bulk velocity by default. Pass `bulk_velocity=0` for velocities already in the gas rest frame.

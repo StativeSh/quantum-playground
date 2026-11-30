@@ -59,7 +59,7 @@ def test_laplace_reproduces_linear_solution():
 def test_point_charge_field_inverse_square():
     X, Y = np.array([[1.0, 2.0]]), np.array([[0.0, 0.0]])
     Ex, Ey = em.point_charge_field([1.0], [(0, 0)], X, Y)
-    assert Ex[0, 0] / Ex[0, 1] == pytest.approx(4.0)
+    np.testing.assert_allclose(Ex, [[1.0, 0.25]])
     assert np.allclose(Ey, 0)
 
 
@@ -68,6 +68,7 @@ def test_cyclotron_radius():
     T = 2 * np.pi * m / (q * B)
     _, state = em.particle_trajectory(q, m, [0, 0, 0], [0, 0, B], [0, 0, 0], [v, 0, 0], T, n=4001)
     r = state[:, :3]
+    np.testing.assert_allclose(r[1000], [m*v/(q*B), -m*v/(q*B), 0], atol=1e-8)
     assert np.ptp(r[:, 1]) / 2 == pytest.approx(m * v / (q * B), rel=1e-6)
     assert np.allclose(r[-1], 0, atol=1e-6)
 

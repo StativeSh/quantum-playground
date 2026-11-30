@@ -390,7 +390,7 @@ def maxwell_boltzmann_demo() -> Figure:
 @demo("coherent-state")
 def coherent_state_demo() -> Figure:
     r"""A coherent state swings in $V = x^2/2$ like a classical particle, without spreading."""
-    x = np.linspace(-20, 20, 1024, endpoint=False)
+    x = np.linspace(-88, 88, 4096, endpoint=False)
     alpha = quantum.coherent_alpha(4.0, 0.0)
     times, psi = quantum.split_step(quantum.coherent_state(x, alpha), x, 0.5 * x**2, dt=0.01, steps=1600, save_every=4)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4), gridspec_kw={"width_ratios": [2, 1]})
@@ -474,7 +474,11 @@ def rlc_resonance_demo() -> Figure:
     I = state[:, 1]
     ax2.plot(1e3 * t, 1e3 * I, lw=0.8)
     amp = 1e3 * circuits.current_amplitude(w0, V0, R, L, C)
-    ax2.plot(1e3 * t, amp * (1 - np.exp(-R * t / (2 * L))), "k--", lw=1, label=r"envelope $I_0(1-e^{-Rt/2L})$")
+    a = R / (2 * L)
+    wd = np.sqrt(w0**2 - a**2)
+    # Relative phasor of the damped transient and the driven current.
+    envelope = amp * np.abs(1 - (1 + 1j*a/wd) * np.exp((-a + 1j*(wd-w0))*t))
+    ax2.plot(1e3 * t, envelope, "k--", lw=1, label="current envelope")
     ax2.set(xlabel="t / ms", ylabel="I / mA", title="Switching on at resonance")
     ax2.legend(fontsize=8)
     return fig

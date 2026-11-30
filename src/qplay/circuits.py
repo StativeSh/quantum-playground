@@ -47,10 +47,19 @@ def rc_trajectory(
 
     Return time and a state matrix with columns for charge and current.
     """
-    src = _source(V)
-    t, y = solve(lambda t, q: [(src(t) - q[0] / C) / R], [q0], (0, t_max), n)
-    q = y[:, 0]
-    return t, np.column_stack((q, (np.array([src(ti) for ti in t]) - q / C) / R))
+    t = np.linspace(0, t_max, n)
+    if not callable(V):
+        decay = np.exp(-t / (R * C))
+        q = q0 * decay + C * rc_charge(t, V, R, C)
+        current = ((V - q0 / C) / R) * decay
+    else:
+        voltage = np.array([V(ti) for ti in t])
+        charge_scale = max(abs(q0), C * np.max(np.abs(voltage)), np.finfo(float).tiny)
+        t, y = solve(lambda t, q: [(V(t) - q[0] / C) / R], [q0], (0, t_max), n,
+                     atol=max(np.finfo(float).tiny, 1e-12 * charge_scale))
+        q = y[:, 0]
+        current = (voltage - q / C) / R
+    return t, np.column_stack((q, current))
 
 
 def rc_circuit(R, C, V=0.0, q0=0.0, t_max=1.0, n=500):
@@ -68,6 +77,9 @@ def rlc_trajectory(
 
     Return time and a state matrix with columns for charge and current.
     """
+    if L == 0:
+        # In the reduced first-order system Kirchhoff's law fixes the current.
+        return rc_trajectory(R, C, V, q0, t_max, n)
     src = _source(V)
 
     def rhs(t, y):
@@ -98,7 +110,12 @@ def quality_factor(R, L, C):
 def impedance(omega, R, L, C):
     r"""Complex impedance $Z = R + i(\omega L - 1/\omega C)$ of the series circuit."""
     omega = np.asarray(omega, float)
-    return R + 1j * (omega * L - 1 / (omega * C))
+    with np.errstate(divide="ignore"):
+        reactance = omega * L - 1 / (omega * C)
+    real, imag = np.broadcast_arrays(R, reactance)
+    z = np.array(real, dtype=complex)
+    z.imag = imag
+    return z[()]
 
 
 def current_amplitude(omega, V0, R, L, C):

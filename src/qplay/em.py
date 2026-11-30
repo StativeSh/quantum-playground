@@ -27,22 +27,29 @@ def point_charge_field(charges, positions, X, Y, k=1.0):
 
     Uses the $1/r^2$ law. ``k=1`` gives natural units; pass ``K_E`` for SI.
     """
+    X, Y = np.asarray(X, float), np.asarray(Y, float)
     Ex = np.zeros_like(X, dtype=float)
     Ey = np.zeros_like(X, dtype=float)
     for q, (px, py) in zip(charges, positions):
         dx, dy = X - px, Y - py
-        r3 = (dx**2 + dy**2) ** 1.5
-        r3 = np.where(r3 == 0, np.inf, r3)
-        Ex += k * q * dx / r3
-        Ey += k * q * dy / r3
+        if q == 0:
+            continue
+        radius = np.hypot(dx, dy)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            magnitude = (k * q / radius) / radius
+            Ex += magnitude * (dx / radius)
+            Ey += magnitude * (dy / radius)
     return Ex, Ey
 
 
 def point_charge_potential(charges, positions, X, Y, k=1.0):
+    X, Y = np.asarray(X, float), np.asarray(Y, float)
     V = np.zeros_like(X, dtype=float)
     for q, (px, py) in zip(charges, positions):
         r = np.hypot(X - px, Y - py)
-        V += k * q / np.where(r == 0, np.inf, r)
+        if q != 0:
+            with np.errstate(divide="ignore", invalid="ignore"):
+                V += k * q / r
     return V
 
 

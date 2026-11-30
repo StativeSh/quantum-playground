@@ -11,7 +11,8 @@ from qplay import atomic, circuits, kinetic, nuclear, quantum
 
 @pytest.fixture(scope="module")
 def gas3d():
-    return kinetic.gas_box(n=400, dim=3, radius=0.02, t_max=6, save_every=20, seed=1)
+    # Allow enough collisions to sample the equilibrium fourth moment after burn-in.
+    return kinetic.gas_box(n=400, dim=3, radius=0.02, t_max=36, save_every=20, seed=1)
 
 
 @pytest.mark.parametrize("dim", [2, 3])

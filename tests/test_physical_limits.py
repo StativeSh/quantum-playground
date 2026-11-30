@@ -349,3 +349,10 @@ def test_thermal_ensemble_broadcasting():
     velocities = np.array([[[1, 0], [-1, 0]], [[4, 3], [2, 3]]])
     np.testing.assert_allclose(kinetic.kinetic_temperature(velocities, bulk_velocity=[[0, 0], [3, 3]]),
                                [0.5, 0.5])
+
+
+def test_rare_survivors_after_long_decay():
+    n = 10**18
+    counts = nuclear.simulate_decay(n, 1, [0, 40], trials=1000, seed=3)
+    expected = n * np.exp(-40)
+    assert counts[:, -1].mean() == pytest.approx(expected, abs=0.5)

@@ -95,6 +95,16 @@ def decay_chain(N0, lambdas, t):
     return np.array([expm_multiply(M * ti, n0) for ti in times]).reshape(len(times), len(lam))
 
 
+def _binomial_count(rng, counts, probability):
+    # Bin(Bin(n, a), b) has exactly the Bin(n, ab) distribution. Thinning in
+    # stages avoids tiny probabilities in older NumPy binomial samplers.
+    stage = 2.0**-16
+    while 0 < probability < stage and np.any(counts):
+        counts = rng.binomial(counts, stage)
+        probability /= stage
+    return rng.binomial(counts, probability)
+
+
 def simulate_decay(N0, lam, t, trials=1, seed=None):
     r"""Monte Carlo decay: in each step of length $\Delta t$ every nucleus decays with probability
     $1 - e^{-\lambda\Delta t}$. Returns integer counts of shape ``(trials, len(t))``.
@@ -104,8 +114,13 @@ def simulate_decay(N0, lam, t, trials=1, seed=None):
     N = np.empty((trials, len(t)), dtype=np.int64)
     N[:, 0] = N0
     for k in range(1, len(t)):
-        p = -np.expm1(-lam * (t[k] - t[k - 1]))
-        N[:, k] = N[:, k - 1] - rng.binomial(N[:, k - 1], p)
+        exposure = lam * (t[k] - t[k - 1])
+        previous = N[:, k - 1]
+        if exposure > np.log(2.):
+            N[:, k] = _binomial_count(rng, previous, np.exp(-exposure))
+        else:
+            losses = _binomial_count(rng, previous, -np.expm1(-exposure))
+            N[:, k] = previous - losses
     return N
 
 

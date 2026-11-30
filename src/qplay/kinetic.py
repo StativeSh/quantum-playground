@@ -30,7 +30,8 @@ __all__ = [
 def maxwell_boltzmann_speed(v, kT, m=1.0, dim=3):
     r"""Maxwell-Boltzmann speed distribution $f(v)$ in ``dim`` dimensions (normalised on $v\ge0$)."""
     v = np.asarray(v, float)
-    if kT <= 0 or m <= 0 or dim < 1:
+    kT, m = np.asarray(kT, float), np.asarray(m, float)
+    if np.any(kT <= 0) or np.any(m <= 0) or dim < 1:
         raise ValueError("positive temperature, mass and dimension are required")
     log_scale = np.log(2.) - gammaln(dim / 2) + dim / 2 * np.log(m / (2 * kT))
     log_pdf = log_scale + xlogy(dim - 1, np.maximum(v, 0)) - m * v**2 / (2 * kT)
@@ -52,7 +53,12 @@ def kinetic_temperature(velocities, m=1.0, *, bulk_velocity=None):
 
     Subtract the ensemble mean unless the bulk velocity is known and supplied."""
     v = np.asarray(velocities, float)
-    flow = v.mean(axis=-2, keepdims=True) if bulk_velocity is None else bulk_velocity
+    if bulk_velocity is None:
+        flow = v.mean(axis=-2, keepdims=True)
+    else:
+        flow = np.asarray(bulk_velocity)
+        if flow.ndim > 1 and flow.shape == v.shape[:-2] + (v.shape[-1],):
+            flow = np.expand_dims(flow, axis=-2)
     return m * ((v - flow)**2).sum(-1).mean(-1) / v.shape[-1]
 
 

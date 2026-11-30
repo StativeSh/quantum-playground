@@ -331,3 +331,21 @@ def test_coulomb_field_at_source():
     x = np.array([0.])
     field = em.point_charge_field([1], [(0, 0)], x, x)
     assert np.all(np.isnan(field))
+
+
+def test_driven_hamiltonian_energy_history():
+    q, p, tau = sp.symbols("q p tau")
+    energy = hamiltonian.to_numeric_energy(p**2/2 - tau*q, [q], [p], time=tau)
+    with pytest.raises(ValueError, match="sample times"):
+        energy([1, 3])
+    np.testing.assert_allclose(energy([[1, 3], [2, 3]], np.array([0, 1])), [4.5, 2.5])
+
+
+def test_thermal_ensemble_broadcasting():
+    temperatures = np.array([1., 2.])
+    density = kinetic.maxwell_boltzmann_speed(1., temperatures, dim=2)
+    np.testing.assert_allclose(density, np.exp(-0.5/temperatures) / temperatures)
+
+    velocities = np.array([[[1, 0], [-1, 0]], [[4, 3], [2, 3]]])
+    np.testing.assert_allclose(kinetic.kinetic_temperature(velocities, bulk_velocity=[[0, 0], [3, 3]]),
+                               [0.5, 0.5])

@@ -301,3 +301,33 @@ def test_power_iteration_from_subdominant_eigenvector():
     lam, v = linalg.power_iteration(np.diag([3., 2.]), v0=[0., 1.])
     assert lam == pytest.approx(3)
     assert abs(v[0]) == pytest.approx(1)
+
+
+def test_ising_interacting_stripe_reaches_equilibrium():
+    # At J=1 the 2x2 periodic lattice has 2, 12, 2 configurations at E=-8,0,+8.
+    # At E=0 eight states have m²=1/4 and the four stripes have m²=0.
+    expected = (2 * np.exp(4) + 2) / (2 * np.exp(4) + 12 + 2 * np.exp(-4))
+    _, m, _ = statmech.ising(L=2, T=2, sweeps=5000, start="hot", seed=10)
+    assert np.mean(m[500:]**2) == pytest.approx(expected, abs=0.05)
+
+
+def test_legendre_transform_keeps_symbolic_spring_rest_position():
+    t = sp.Symbol("t")
+    x = sp.Function("x")(t)
+    rest = sp.Symbol("q0")
+    H, (q,), (p,) = hamiltonian.legendre_transform((x.diff(t)**2 - (x - rest)**2) / 2, [x], t)
+    rhs = hamiltonian.to_numeric_rhs(H, [q], [p], {rest: 2})
+    np.testing.assert_allclose(rhs(0, [3, 4]), [4, -1])
+
+
+@pytest.mark.parametrize("momentum, velocity", [(2, 1), (-2, -1), (0, 0)])
+def test_legendre_transform_inverts_strictly_convex_quartic(momentum, velocity):
+    t = sp.Symbol("t")
+    x = sp.Function("x")(t)
+    v = x.diff(t)
+    H, (q,), (p,) = hamiltonian.legendre_transform(v**2 / 2 + v**4 / 4, [x], t)
+    # p=v+v³ is strictly increasing. H=pv-L and qdot=v.
+    expected = momentum * velocity - (velocity**2 / 2 + velocity**4 / 4)
+    assert hamiltonian.to_numeric_energy(H, [q], [p])([0, momentum]) == pytest.approx(expected)
+    np.testing.assert_allclose(hamiltonian.to_numeric_rhs(H, [q], [p])(0, [0, momentum]),
+                               [velocity, 0])

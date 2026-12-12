@@ -297,6 +297,29 @@ def test_ising_magnetisation_approaches_onsager(page):
     assert 0.3 < lattice < 0.7                                    # a disordered mix of both colours
 
 
+def test_ising_stripe_can_escape_in_explorer(browser):
+    page = open_page(browser, reduced_motion="reduce")
+    try:
+        initial = page.evaluate("""() => {
+            const lattice = document.getElementById('ising-lattice');
+            const hot = document.getElementById('ising-hot');
+            const originalRandom = Math.random;
+            let i = 0;
+            Math.random = () => Math.floor(i++ / lattice.width) % 2 ? 0.75 : 0.25;
+            hot.click();
+            Math.random = originalRandom;
+            return lattice.toDataURL();
+        }""")
+        page.click("#ising-play")
+        wait_until(page, "document.getElementById('ising-m').textContent !== '–'")
+        # Alternating rows give zero flip energies and should be able to leave
+        # the two-state orbit of a checkerboard update that accepts every tie.
+        wait_until(page, f"document.getElementById('ising-lattice').toDataURL() !== {initial!r}",
+                   timeout=1500)
+    finally:
+        page.context.close()
+
+
 def test_python_and_page_use_the_same_critical_temperature():
     assert statmech.T_CRITICAL == pytest.approx(2 / np.log(1 + np.sqrt(2)))
 

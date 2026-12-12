@@ -21,22 +21,52 @@ def hamilton_equations(H, qs, ps):
     return [sp.diff(H, p) for p in ps], [-sp.diff(H, q) for q in qs]
 
 
+def _monotone_cubic_root(equation, velocity):
+    """Invert a cubic momentum relation when its depressed cubic is monotone."""
+    if not equation.is_polynomial(velocity):
+        return None
+    poly = sp.Poly(equation, velocity)
+    if poly.degree() != 3:
+        return None
+    _, quadratic, linear, constant = poly.monic().all_coeffs()
+    shift = quadratic / 3
+    linear = sp.simplify(linear - 3 * shift**2)
+    if linear.is_positive is not True:
+        return None
+    constant = constant - shift * (linear + shift**2)
+    # Substituting u=2a sinh(z), a=sqrt(linear/3), reduces
+    # u³+linear*u+constant=0 to sinh(3z)=-constant/(2a³).
+    a = sp.sqrt(linear / 3)
+    return -shift - 2 * a * sp.sinh(sp.asinh(constant / (2 * a**3)) / 3)
+
+
 def legendre_transform(L, qs_t, t):
     """Hamiltonian from a Lagrangian written with coordinates ``q(t)``.
 
-    Returns ``(H, qs, ps)`` where ``qs = q0, q1, ...`` and ``ps = p0, p1, ...`` are new symbols.
+    Returns ``(H, qs, ps)`` with fresh canonical symbols named ``q0, q1, ...`` and
+    ``p0, p1, ...``. Raises ``ValueError`` if no unique real velocity branch can be identified.
     """
     n = len(qs_t)
-    qs, ps, vs = sp.symbols(f"q0:{n}"), sp.symbols(f"p0:{n}"), sp.symbols(f"_v0:{n}")
+    names = {symbol.name for symbol in L.free_symbols}
+    qs, ps = (
+        tuple(sp.Dummy(symbol.name) if symbol.name in names else symbol
+              for symbol in sp.symbols(f"{prefix}0:{n}"))
+        for prefix in ("q", "p")
+    )
+    vs = tuple(sp.Dummy(f"v{i}", real=True) for i in range(n))
     replace = {sp.diff(q, t): v for q, v in zip(qs_t, vs)}
     replace.update(dict(zip(qs_t, qs)))
     Lx = L.xreplace(replace)
-    momenta = [sp.Eq(p, sp.diff(Lx, v)) for p, v in zip(ps, vs)]
-    sol = sp.solve(momenta, vs, dict=True)
-    if not sol:
-        raise ValueError("could not invert the momenta for the velocities")
+    equations = [sp.diff(Lx, v) - p for p, v in zip(ps, vs)]
+    if n == 1 and (root := _monotone_cubic_root(equations[0], vs[0])) is not None:
+        velocities = {vs[0]: root}
+    else:
+        solutions = sp.solve(equations, vs, dict=True)
+        if len(solutions) != 1 or any(v not in solutions[0] for v in vs):
+            raise ValueError("could not identify a unique real velocity branch for the momenta")
+        velocities = solutions[0]
     H = sum(p * v for p, v in zip(ps, vs)) - Lx
-    return sp.simplify(H.subs(sol[0])), qs, ps
+    return sp.simplify(H.subs(velocities)), qs, ps
 
 
 def _time_symbol(exprs, qs, ps, time):

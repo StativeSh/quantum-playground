@@ -7,7 +7,7 @@ const ising = { T: 2, mags: [], img: null };
 const onsager = (T) => (T >= TC ? 0 : Math.pow(1 - Math.pow(Math.sinh(2 / T), -4), 1 / 8));
 function isingFill(hot) { for (let i = 0; i < N * N; i++) spins[i] = hot ? (Math.random() < 0.5 ? 1 : -1) : 1; ising.mags = []; }
 function sweep() {
-  const T = ising.T, boltz = [Math.exp(-4 / T), Math.exp(-8 / T)];
+  const T = ising.T, acceptance = [0.5, 0.5 * Math.exp(-4 / T), 0.5 * Math.exp(-8 / T)];
   for (let colour = 0; colour < 2; colour++) {
     for (let y = 0; y < N; y++) {
       const up = ((y + N - 1) % N) * N, dn = ((y + 1) % N) * N, row = y * N;
@@ -15,7 +15,8 @@ function sweep() {
         const s = spins[row + x];
         const nb = spins[row + (x + 1) % N] + spins[row + (x + N - 1) % N] + spins[up + x] + spins[dn + x];
         const dE = 2 * s * nb;                                 // 0, 4 or 8 when it would cost energy
-        if (dE <= 0 || Math.random() < boltz[dE / 4 - 1]) spins[row + x] = -s;
+        // Half-rate proposals let zero-energy changes escape deterministic cycles.
+        if (Math.random() < acceptance[Math.max(dE, 0) / 4]) spins[row + x] = -s;
       }
     }
   }
@@ -64,7 +65,7 @@ function drawIsingCurve(avg) {
 $("ising-T").addEventListener("input", isingParams);
 $("ising-hot").addEventListener("click", () => { isingFill(true); drawIsing(); });
 $("ising-cold").addEventListener("click", () => { isingFill(false); drawIsing(); });
-isingFill(false);                                           // ordered start: no stuck stripe domains
+isingFill(false);
 
 isingParams();
 drawIsing();

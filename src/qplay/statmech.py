@@ -31,7 +31,7 @@ def onsager_magnetization(T, J=1.0):
 
 
 def ising(L=64, T=2.0, sweeps=500, J=1.0, h=0.0, start="cold", seed=None, snapshots=None):
-    """Checkerboard Metropolis simulation.
+    """Checkerboard Metropolis simulation with independent half-rate proposals at positive temperature.
 
     ``start`` is ``"cold"`` (all up) or ``"hot"`` (random). ``L`` must be even.
     Returns ``(spins, magnetisation_per_site, energy_per_site)``, with one entry per sweep.
@@ -53,10 +53,9 @@ def ising(L=64, T=2.0, sweeps=500, J=1.0, h=0.0, start="cold", seed=None, snapsh
             if T == 0:
                 flip = mask & (dE <= 0)
             else:
-                acceptance = np.exp(-np.maximum(dE, 0) / T)
-                if (J == 0 and h == 0) or np.isinf(T):
-                    # Make independent proposals when every move is accepted.
-                    acceptance *= 0.5
+                # Each spin can stay put even at ΔE=0. Symmetric proposals
+                # preserve the Gibbs weights and let stripes escape a two-cycle.
+                acceptance = 0.5 * np.exp(-np.maximum(dE, 0) / T)
                 flip = mask & (rng.random((L, L)) < acceptance)
             s[flip] *= -1
         mags[k] = s.mean()

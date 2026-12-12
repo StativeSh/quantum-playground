@@ -99,3 +99,17 @@ def test_doppler_and_kinetic_energy_limits():
     assert relativity.doppler_factor(0.6) == pytest.approx(0.5)
     v = 1e3
     assert relativity.kinetic_energy(1.0, v) == pytest.approx(0.5 * v**2, rel=1e-6)
+
+
+def test_barrier_with_integer_height_above_threshold():
+    energy, height = 201.5, np.int16(200)
+    # Choose the width so the squared sine of the interior phase is one.
+    width = np.pi / (2 * np.sqrt(3))
+    expected = 1 / (1 + 200**2 / (4 * 201.5 * 1.5))
+    assert quantum.barrier_transmission(energy, height, width) == pytest.approx(expected)
+
+
+def test_barrier_with_integer_width_at_threshold():
+    # The interior wavefunction is linear and matching gives 1/(1+k²a²/4).
+    expected = 1 / (1 + 400 * 200**2 / 4)
+    assert quantum.barrier_transmission(200, 200, np.int16(200)) == pytest.approx(expected)

@@ -25,8 +25,9 @@ __all__ = [
 ]
 
 
-def _source(V):
-    return V if callable(V) else (lambda t, V=float(V): V)
+def _source_step(t_max, n):
+    """Limit internal steps to the output spacing for a time-dependent source."""
+    return abs(t_max) / max(1, n - 1) if t_max else np.inf
 
 
 def rc_discharge(t, V0, R, C):
@@ -45,6 +46,7 @@ def rc_trajectory(
 ) -> tuple[np.ndarray, np.ndarray]:
     r"""Integrate $R\dot q + q/C = V(t)$. ``V`` is a number or a function of $t$.
 
+    For a callable source, choose ``n`` so the output spacing resolves changes in voltage.
     Return time and a state matrix with columns for charge and current.
     """
     t = np.linspace(0, t_max, n)
@@ -54,9 +56,10 @@ def rc_trajectory(
         current = ((V - q0 / C) / R) * decay
     else:
         voltage = np.array([V(ti) for ti in t])
-        charge_scale = max(abs(q0), C * np.max(np.abs(voltage)), np.finfo(float).tiny)
+        charge_scale = max(abs(q0), C * np.max(np.abs(voltage))) or 1.0
         t, y = solve(lambda t, q: [(V(t) - q[0] / C) / R], [q0], (0, t_max), n,
-                     atol=max(np.finfo(float).tiny, 1e-12 * charge_scale))
+                     atol=max(np.finfo(float).tiny, 1e-12 * charge_scale),
+                     max_step=_source_step(t_max, n))
         q = y[:, 0]
         current = (voltage - q / C) / R
     return t, np.column_stack((q, current))
@@ -75,18 +78,34 @@ def rlc_trajectory(
 ) -> tuple[np.ndarray, np.ndarray]:
     r"""Integrate $L\ddot q + R\dot q + q/C = V(t)$.
 
+    For a callable source, choose ``n`` so the output spacing resolves changes in voltage.
     Return time and a state matrix with columns for charge and current.
     """
     if L == 0:
         # In the reduced first-order system Kirchhoff's law fixes the current.
         return rc_trajectory(R, C, V, q0, t_max, n)
-    src = _source(V)
+    if callable(V):
+        src = V
+        voltage_scale = max((abs(V(t)) for t in np.linspace(0, t_max, n)), default=0.0)
+        max_step = _source_step(t_max, n)
+    else:
+        voltage = float(V)
+        src = lambda t: voltage
+        voltage_scale = abs(voltage)
+        max_step = np.inf
+
+    # Charge and current have different units. Relate their scales using
+    # equal capacitor and inductor energies, q²/(2C) = L i²/2.
+    time_scale = np.sqrt(L) * np.sqrt(C)
+    charge_scale = max(abs(q0), abs(i0) * time_scale, C * voltage_scale) or 1.0
+    current_scale = charge_scale / time_scale
+    atol = np.clip(1e-12 * np.array([charge_scale, current_scale]), np.finfo(float).tiny, 1e-12)
 
     def rhs(t, y):
         q, i = y
         return [i, (src(t) - R * i - q / C) / L]
 
-    t, y = solve(rhs, [q0, i0], (0, t_max), n)
+    t, y = solve(rhs, [q0, i0], (0, t_max), n, atol=atol, max_step=max_step)
     return t, y
 
 

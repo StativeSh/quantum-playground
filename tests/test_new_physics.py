@@ -297,3 +297,36 @@ def test_bateman_nearly_equal_rates_with_stable_product():
     np.testing.assert_array_equal(N[0], [1, 0, 0, 0])
     np.testing.assert_allclose(N.sum(axis=1), 1, atol=1e-13, rtol=0)
     assert np.all(N >= 0)
+
+
+def test_rc_resolves_smooth_voltage_pulse():
+    def source(t):
+        if 0.45 < t < 0.55:
+            return 0.5 * (1 + np.cos(20 * np.pi * (t - 0.5)))
+        return 0.0
+
+    # Integrate the causal RC impulse response over the pulse's support.
+    expected = quad(lambda s: np.exp(s - 1) * source(s) / 1000, 0.45, 0.55)[0]
+    _, y = circuits.rc_trajectory(1000, 0.001, source, t_max=1, n=101)
+    assert y[-1, 0] == pytest.approx(expected, rel=1e-7)
+
+
+def test_rlc_resolves_rectangular_voltage_pulse():
+    # With R=2, L=C=1 the critically damped step response is 1-(1+t)exp(-t).
+    expected = (1 + 0.45) * np.exp(-0.45) - (1 + 0.55) * np.exp(-0.55)
+    _, y = circuits.rlc_trajectory(2, 1, 1, lambda t: float(0.45 < t < 0.55),
+                                   t_max=1, n=101)
+    assert y[-1, 0] == pytest.approx(expected, rel=1e-7)
+
+
+@pytest.mark.parametrize("voltage", [0.0, lambda t: 0.0], ids=["constant", "callable"])
+def test_passive_rlc_small_signal(voltage):
+    q0 = 1e-14
+    t, y = circuits.rlc_trajectory(2000, 1, 1e-6, voltage, q0=q0, t_max=0.05, n=101)
+    x = 1000 * t
+    # Critical damping from rest: q=q0(1+x)e^-x, I=-1000 q0 x e^-x.
+    np.testing.assert_allclose(y[:, 0] / q0, (1 + x) * np.exp(-x), rtol=1e-8, atol=1e-9)
+    np.testing.assert_allclose(y[:, 1] / (1000 * q0), -x * np.exp(-x), rtol=1e-8, atol=1e-9)
+    relative_energy = (y[:, 0] / q0)**2 + (y[:, 1] / (1000 * q0))**2
+    # Kirchhoff's equation gives dE/dt=-R I².
+    assert np.all(np.diff(relative_energy) <= 1e-10)

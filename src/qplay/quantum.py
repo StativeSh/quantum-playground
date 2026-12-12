@@ -104,6 +104,7 @@ def barrier_transmission(E, V0, a, m=1.0, hbar=1.0):
     r"""Exact transmission through a rectangular barrier of height $V_0$ and width $a$."""
     scalar = np.ndim(E) == 0
     E = np.atleast_1d(np.asarray(E, float))
+    V0, a, m, hbar = (np.asarray(value, dtype=float) for value in (V0, a, m, hbar))
     T = np.empty_like(E)
     below, above = E < V0, E > V0
     equal = ~(below | above)

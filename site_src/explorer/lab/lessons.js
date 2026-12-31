@@ -1,4 +1,5 @@
 import { item } from "./equipment.js";
+import {courses} from "./stations.js";
 export const lessons = [];
 let section = "A · Experiments";
 function lesson(title, kit, nets, method, theory, viva, settings = {}, kind = "") {
@@ -375,10 +376,26 @@ lesson(
 );
 lesson("Step-up and step-down", ...transformer);
 
+// Keep the original Class XII indices stable for locally saved notebooks.
+for(const l of lessons)l.subject="Physics XII";
+lessons.push(...courses);
+lessons.forEach((l,i)=>{
+  l.id=i;
+  l.chapter??=l.kit.some(t=>["convex","cm","prism","hollow","laser","slab"].includes(t))?"Optics":
+    l.kit.some(t=>["led","ldr","diode"].includes(t))?"Electronics":
+    l.kit.includes("sono")?"Oscillations & sound":l.kit.some(t=>["coil","mag","transformer","balls"].includes(t))?"Fields & induction":"Circuits";
+  l.difficulty=l.section.includes("Projects")||l.kit.length>=7?"Advanced":l.kit.length<=3?"Starter":"Intermediate";
+});
 export function layout(l) {
   const parts = l.kit.map((type, i) => {
     const a = item(type, i, 115 + (i % 4) * 187, 125 + Math.floor(i / 4) * 190);
     l.settings[i]?.forEach((v, j) => (a.p[j] = v));
+    if(l.instrument){
+      const cols=Math.min(3,l.kit.length);
+      a.x=400+(i%cols-(cols-1)/2)*218;
+      a.y=(l.kit.length>3?168:255)+Math.floor(i/cols)*212;
+      return a;
+    }
     if (l.nets === vi)
       [a.x, a.y] = [
         [155, 110],

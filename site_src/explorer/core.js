@@ -23,7 +23,14 @@ function niceStep(span, n) {
 }
 function ticks(min, max, n) {
   const s = niceStep(max - min, n), out = [];
-  for (let v = Math.ceil(min / s - 1e-9) * s; v <= max + 1e-9; v += s) out.push(Math.abs(v) < s * 1e-9 ? 0 : v);
+  // A fixed absolute epsilon explodes for sub-nanoamp scales. Count ticks
+  // rather than adding a step that may round back to the same float.
+  if (!Number.isFinite(s) || s <= 0) return out;
+  const start = Math.ceil(min / s - 1e-9);
+  for (let i=0; i<=2*n+2 && start+i<=max/s+1e-9; i++) {
+    const v = (start+i)*s;
+    out.push(Math.abs(v) < s * 1e-9 ? 0 : v);
+  }
   return out;
 }
 // Draws a frame with ticks; returns scale functions. pad = room for labels.
@@ -33,7 +40,7 @@ export function axes(ctx, w, h, xr, yr, opt = {}) {
   const Y = (y) => h - pad.b - (y - yr[0]) / (yr[1] - yr[0]) * (h - pad.t - pad.b);
   ctx.font = `12px ${tok("--font-mono")}`;
   ctx.lineWidth = 1;
-  ctx.strokeStyle = tok("--grid"); ctx.fillStyle = tok("--muted");
+  ctx.strokeStyle = opt.grid ?? tok("--grid"); ctx.fillStyle = opt.muted ?? tok("--muted");
   ctx.textAlign = "center"; ctx.textBaseline = "top";
   for (const v of ticks(xr[0], xr[1], opt.nx ?? 6)) {
     ctx.beginPath(); ctx.moveTo(X(v), pad.t); ctx.lineTo(X(v), h - pad.b); ctx.stroke();
@@ -44,7 +51,7 @@ export function axes(ctx, w, h, xr, yr, opt = {}) {
     ctx.beginPath(); ctx.moveTo(pad.l, Y(v)); ctx.lineTo(w - pad.r, Y(v)); ctx.stroke();
     ctx.fillText(+v.toPrecision(4) + "", pad.l - 6, Y(v));
   }
-  ctx.fillStyle = tok("--fg");
+  ctx.fillStyle = opt.fg ?? tok("--fg");
   if (opt.xlabel) { ctx.textAlign = "right"; ctx.textBaseline = "bottom"; ctx.fillText(opt.xlabel, w - pad.r, h - 2); }
   if (opt.ylabel) { ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(opt.ylabel, pad.l + 4, pad.t + 2); }
   return { X, Y, pad };

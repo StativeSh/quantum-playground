@@ -1,10 +1,34 @@
-import { $, plot, fitLine, measureTable } from "../core.js";
+import {setupPairing} from "./peers.js";
+import {setupClass} from "./classroom.js";
+import {createTutor} from "./tutor.js";
+import {setupExam} from "./exam.js";
+import {notebook} from "./notebook.js";
+import {tr,read,write,modal,show,notify,content,initUI,panel,surface,action,storageWarning,fmt} from "./ui.js";
+import {advice,titleOf,t,nameOf,translateUI} from "./locale.js";
+import {connections} from "./connections.js";
+import {guide,dashboard,track} from "./guide.js";
+import {trial} from "./learning.js";
+import {observation} from "./chemistry.js";
+import {defs} from "./faces.js";
+import {indication,measured,dialSvg,scaleSpec} from "./instruments.js";
+import {observe} from "./observations.js";
+import { $ } from "../core.js";
 import { gear, item } from "./equipment.js";
 import { lessons, layout } from "./lessons.js";
 import { art } from "./art.js";
 import { simulate, check } from "./physics.js";
 
+document.body.insertAdjacentHTML("afterbegin",defs);
+initUI();translateUI();
+const tile=surface();
+$("stage").style.setProperty("--maple","url("+tile.toDataURL("image/jpeg",.9)+")");
 const icons = {
+ timer:"M20 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 10v5l3 1M9 2h6M17 7l3-3",
+ people:"M16 20v-2q0-5-7-5t-7 5v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4q5 3 0 6m1 4q4 0 4 6",
+ settings:"M3 6h11m4 0h3M3 12h3m4 0h11M3 18h11m4 0h3M14 4h4v4h-4zM6 10h4v4H6zM14 16h4v4h-4z",
+ full:"M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6",
+ spark:"M10 4Q9 13 2 14q7 0 8 8 1-8 8-8-7-1-8-10ZM18 2v7m-3-3h6",
+
   cube: "M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10",
   book: "M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15",
   save: "M4 3h13l4 4v14H3V3ZM8 3v6h8V3M7 21v-8h10v8",
@@ -22,8 +46,10 @@ for (const b of document.querySelectorAll("[data-icon]")) {
     `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[b.dataset.icon]}"/></svg>`,
   );
 }
-const fmt = (v) => +v.toPrecision(5) + "";
-const empty = () => ({ parts: [], wires: [], rows: [], notes: "" });
+const empty = () => ({ parts: [], wires: [], rows: [], trials:[], notes: "" });
+let plan,exam=null,assignment=null,room=null,view=null;
+let prefs=read("prefs",{wood:true,current:true});
+$("stage").classList.toggle("wood",prefs.wood);
 let index = 0,
   guided = true,
   state = layout(lessons[0]),
@@ -34,15 +60,21 @@ let undo = [],
   zoom = 1,
   result,
   readings,
-  warning,
-  timer;
+  warning;
 const lesson = () => lessons[index];
+const refreshTutor=createTutor(()=>exam?null:{state,selected,l:guided?lesson():null,plan,result,readings,warning});
 const current = () => state.parts.find((a) => a.id === selected);
-const label = (a) => gear[a.type].name + " " + (a.id + 1);
-function notify(s) {
-  $("notice").textContent = s;
-  clearTimeout(timer);
-  timer = setTimeout(() => ($("notice").textContent = ""), 2600);
+const label = (a) => nameOf(a.type) + " " + (a.id + 1);
+let failedStorage=false;
+function persist(){
+ if(exam)return;
+ if(room?.connected){room.sync(snapshot());return}
+ if(assignment){
+  if(!write("homework-"+assignment.id,state)&&!failedStorage){failedStorage=true;storageWarning()}
+  return;
+ }
+ if(!write("draft",{state,index,guided})&&!failedStorage){failedStorage=true;storageWarning()}
+ if(guided&&!assignment)track(lesson(),state);
 }
 function snapshot() {
   return structuredClone({ state, index, guided });
@@ -55,28 +87,31 @@ function checkpoint() {
 function restore(data) {
   ({ state, index, guided } = data);
   selected = pending = null;
+  panel("guide");
   shelf();
   render();
 }
 $("undo").onclick = () => {
-  if (undo.length) {
+  if (undo.length&&!spectator()) {
     redo.push(snapshot());
     restore(undo.pop());
   }
 };
 $("redo").onclick = () => {
-  if (redo.length) {
+  if (redo.length&&!spectator()) {
     undo.push(snapshot());
     restore(redo.pop());
   }
 };
 $("reset").onclick = () => {
   checkpoint();
-  state = empty();
+  state = {...empty(),realistic:state.realistic};
   selected = pending = null;
+  panel("guide");
   render();
 };
 $("free").onclick = () => {
+  panel("guide");
   guided = false;
   $("category").selectedIndex = 0;
   shelf();
@@ -84,21 +119,54 @@ $("free").onclick = () => {
 };
 $("guided").onclick = () => {
   guided = true;
-  render();
+  panel("guide");render();
 };
 function scale(v) {
   zoom = Math.min(2.5, Math.max(0.5, v));
+  if(view){view.zoom(zoom)}
   $("bench").style.width = 100 * zoom + "%";
   $("bench").style.height = 100 * zoom + "%";
   $("fit").textContent = Math.round(100 * zoom) + "%";
 }
 $("plus").onclick = () => scale(zoom + 0.25);
 $("minus").onclick = () => scale(zoom - 0.25);
-$("fit").onclick = () => scale(1);
+$("fit").onclick = () => {scale(1);view?.reset()};
+function backToPlan(){
+  view?.dispose();view=null;
+  $("space").hidden=true;$("viewport").hidden=false;$("dimension").textContent="3D";
+  $("dimension").setAttribute("aria-pressed","false");
+  update();
+}
+$("dimension").onclick=async()=>{
+ if(view){backToPlan();return}
+ const b=$("dimension");b.disabled=true;b.textContent="…";
+ try{
+   const module=await import("./space.js");
+   $("space").hidden=false;$("viewport").hidden=true;
+   view=module.createSpace($("space"),tile,{
+    pins,scale,checkpoint,update,add,render,connect,selected:current,
+    select:id=>{selected=id;pending=null;panel(id==null?"guide":"inspector");render()},
+    disconnect:i=>{checkpoint();state.wires.splice(i,1);render()},
+    switch:a=>{checkpoint();a.p[0]=(a.p[0]+1)%(gear[a.type].settings[0][3]+1);render()},
+    adjust:(a,value)=>{
+      const [,,min,max,step]=gear[a.type].settings[0];
+      a.p[0]=Math.min(max,Math.max(min,+(Math.round(value/step)*step).toFixed(5)));
+      inspect();
+    },
+    lost:()=>{backToPlan();notify(tr("3D context lost. Your bench is safe in 2D.","3D बंद हुआ। आपकी मेज़ 2D में सुरक्षित है।"))}
+   });
+   b.textContent="2D";b.setAttribute("aria-pressed","true");view.zoom(zoom);update();
+   notify(tr("Drag the table to orbit. Shift-drag to pan. Tap the zoom percentage to reset.","घुमाने के लिए मेज़ खींचें। खिसकाने के लिए Shift दबाएं। दृश्य रीसेट करने के लिए प्रतिशत छुएं।"));
+ }catch(e){
+   console.warn("3D view unavailable",e);
+   backToPlan();
+   notify(tr("3D needs WebGL 2. Your work remains available in 2D.","3D के लिए WebGL 2 आवश्यक है। 2D में काम जारी रखें।"));
+ }finally{b.disabled=false}
+};
 
 const groups = [...new Set(Object.values(gear).map((g) => g.group))];
 $("category").innerHTML = ["All equipment", "For this experiment", ...groups]
-  .map((g) => "<option>" + g + "</option>")
+  .map((g) => "<option>" + t(g) + "</option>")
   .join("");
 function shelf() {
   const category = $("category").selectedIndex,
@@ -107,21 +175,24 @@ function shelf() {
     const g = gear[k];
     return (
       (!category || (category === 1 ? lesson().kit.includes(k) : g.group === groups[category - 2])) &&
-      (g.name + " " + g.group + " " + g.settings.map((a) => a[0]).join(" ")).toLowerCase().includes(s)
+      (g.name + " "+ nameOf(k)+" "+g.group + " " + g.settings.map((a) => a[0]).join(" ")).toLowerCase().includes(s)
     );
   });
+  if(category===1)keys.sort((a,b)=>lesson().kit.indexOf(a)-lesson().kit.indexOf(b));
   $("count").textContent = keys.length;
   $("items").innerHTML =
     keys
       .map(
         (k) =>
-          `<button draggable="true" data-part="${k}" title="Add ${gear[k].name}"><svg viewBox="-62 -43 124 86" aria-hidden="true">${art(item(k, 0))}</svg>${gear[k].name}</button>`,
+          `<button draggable="true" data-part="${k}" title="${tr("Add","जोड़ें")} ${nameOf(k)}"><svg viewBox="-62 -43 124 86" aria-hidden="true">${art(item(k, 0))}</svg>${nameOf(k)}</button>`,
       )
       .join("") || "No equipment found";
 }
+$("all").onclick=()=>{$("search").value="";$("category").selectedIndex=0;shelf();update()};
 $("category").onchange = $("search").oninput = shelf;
 function add(type, pos) {
   if (!Object.hasOwn(gear, type)) return;
+  if(state.parts.length>=60){notify(tr("The bench holds 60 items.","मेज़ पर 60 वस्तुएँ रख सकते हैं।"));return}
   if (!pos) {
     for (let y = 108; y < 570 && !pos; y += 142)
       for (let x = 98; x < 755; x += 150)
@@ -134,8 +205,8 @@ function add(type, pos) {
   selected = Math.max(-1, ...state.parts.map((a) => a.id)) + 1;
   state.parts.push(item(type, selected, pos?.x ?? 400, pos?.y ?? 300));
   pending = null;
+  panel("inspector");
   render();
-  $("right").scrollTop = 0;
 }
 $("items").onclick = (e) => {
   const b = e.target.closest("button");
@@ -170,9 +241,10 @@ function pins(a) {
   });
 }
 function draw() {
+  const faceData=measured(state,result.out);
   const points = Object.fromEntries(state.parts.flatMap(pins).map((p) => [p.id, p]));
   let html = result.lines
-    .map((l) => `<line x1="${l.x}" x2="${l.X}" y1="${l.y}" y2="${l.Y}" stroke="${l.color}" stroke-width="2"/>`)
+    .map((l) => `<line x1="${l.x}" x2="${l.X}" y1="${l.y}" y2="${l.Y}" stroke="${l.color}" stroke-width="2" ${l.virtual?'stroke-dasharray="6 4"':""}/>`)
     .join("");
   if (!state.parts.length)
     html +=
@@ -187,7 +259,16 @@ function draw() {
       Math.abs(b.y - a.y) < 60
         ? `M${a.x} ${a.y} C${a.x + side * 20} ${a.y - 44} ${b.x - side * 20} ${b.y - 44} ${b.x} ${b.y}`
         : `M${a.x} ${a.y} C${a.x + bend(a, b)} ${a.y + 55} ${b.x + bend(b, a)} ${b.y - 55} ${b.x} ${b.y}`;
-    html += `<g data-wire="${i}" role="button" tabindex="0" aria-label="Remove lead ${i + 1}" style="cursor:pointer"><title>Remove lead</title><path d="${d}" fill="none" stroke="transparent" stroke-width="16"/><path d="${d}" fill="none" stroke="${color}" stroke-width="4.5"/></g>`;
+    const amps=result.flow[i]||0;
+    const wrong=guided&&!exam&&plan.wrong.includes(state.wires[i]);
+    const moving=prefs.current&&Math.abs(amps)>1e-7&&!result.warnings.some(w=>w.includes("Short circuit"));
+    const ac=state.parts.some(p=>p.type==="ac");
+    html += `<g data-wire="${i}" role="button" tabindex="0" aria-label="${tr("Remove lead","तार हटाएं")} ${i+1}" style="cursor:pointer">
+     <title>${tr("Remove lead","तार हटाएं")} · ${fmt(Math.abs(amps))} A</title>
+     <path d="${d}" fill="none" stroke="transparent" stroke-width="16"/>
+     <path d="${d}" fill="none" stroke="${wrong?"#a0171b":"#30201644"}" stroke-width="${wrong?10:7}"/>
+     <path d="${d}" fill="none" stroke="${wrong?"#ff8681":color}" stroke-width="5"/>
+     ${moving?`<path class="current" style="animation-direction:${ac?"alternate":amps<0?"reverse":"normal"};animation-duration:${Math.max(.38,1.4/(1+Math.abs(amps)))}s" d="${d}" fill="none" stroke="${wrong?"#ffdad4":"#fff6c8"}" stroke-width="2.3" stroke-linecap="round" stroke-dasharray="5 20"/>`:""}</g>`;
   });
   const axis = state.parts.find((a) => ["convex", "concave", "cm", "vm"].includes(a.type));
   if (axis && state.parts.some((a) => ["candle", "needle"].includes(a.type))) {
@@ -206,18 +287,18 @@ function draw() {
   }
   for (const a of state.parts) {
     const g = gear[a.type],
-      data = result.out[a.id] || {},
+      data = faceData[a.id] || {},
       value =
         a.type === "led" || a.type === "bulb"
-          ? data["I (A)"] > 1e-6
+          ? Math.abs(data["I (A)"]) > 1e-6
             ? 1
             : 0
           : (data["Angle (°)"] ?? Object.values(data)[0] ?? 0);
     const focused = selected === a.id;
     html += `<g data-id="${a.id}" role="button" tabindex="0" aria-label="${label(a)}" transform="translate(${a.x} ${a.y})" style="touch-action:none;cursor:grab">
       <rect x="-65" y="-49" width="130" height="119" rx="12" fill="${focused ? "var(--tint)" : "transparent"}" stroke="${focused ? "var(--accent)" : "none"}" stroke-dasharray="5 3"/>
-      <g transform="rotate(${a.rotation})" style="filter:drop-shadow(0px 4px 2px #192f451a)">${art(a, value)}</g>
-      <text y="61" text-anchor="middle" font-weight="600" fill="var(--fg)" font-size="14">${g.name}</text></g>`;
+      <g transform="rotate(${a.rotation})" style="filter:drop-shadow(0px 4px 2px #192f451a)">${art(a,value,data)}</g>
+      <text y="61" text-anchor="middle" font-weight="600" fill="var(--fg)" font-size="14" class="partName">${nameOf(a.type)}</text></g>`;
   }
   for (const a of state.parts.filter((a) => a.type === "screen")) {
     const data = result.out[a.id];
@@ -255,11 +336,13 @@ function draw() {
   }
   for (const a of state.parts)
     for (const p of pins(a)) {
+      const lit=guided&&!exam&&plan.pins.includes(p.id);
       html += `<g role="button" tabindex="0" data-pin="${p.id}" aria-label="${label(a)} terminal ${p.name}" transform="translate(${p.x} ${p.y})" style="cursor:crosshair">
-      <circle r="16" fill="transparent"/><circle r="10" fill="${pending === p.id ? "#00ac94" : p.name.includes("−") ? "#223247" : "#db493d"}" stroke="white" stroke-width="2"/>
+      ${lit?`<circle class="glow" r="15" fill="none" stroke="${plan.wrong.length?"#ce3329":"#008268"}" stroke-width="4"/>`:""}<circle r="16" fill="transparent"/><circle r="10" fill="${pending === p.id ? "#00ac94" : p.name.includes("−") ? "#223247" : "#db493d"}" stroke="white" stroke-width="2"/>
       <text text-anchor="middle" y="4" font-size="12" fill="white" font-weight="bold">${p.name}</text></g>`;
     }
   bench.innerHTML = html;
+  if(view)view.refresh(state,result,selected,pending,guided&&!exam?plan.pins:[],zoom,prefs.current);
 }
 function connect(pin) {
   if (pending && pending !== pin && !state.wires.some((w) => w.includes(pin) && w.includes(pending))) {
@@ -275,14 +358,14 @@ function remove() {
   state.parts = state.parts.filter((a) => a.id !== selected);
   state.wires = state.wires.filter((w) => !w.some((pin) => parseInt(pin) === selected));
   selected = pending = null;
-  render();
+  panel("guide");render();
 }
 let drag;
 bench.onpointerdown = (e) => {
   const target = e.target.closest("[data-id]");
   if (!target) {
     if (e.target === bench) {
-      selected = pending = null;
+      panel("guide");selected = pending = null;
       render();
     }
     return;
@@ -292,7 +375,12 @@ bench.onpointerdown = (e) => {
   pending = null;
   const a = current(),
     p = point(e);
-  drag = { dx: a.x - p.x, dy: a.y - p.y, moved: false };
+  const control=e.target.closest("[data-control]")?.dataset.control;
+  panel("inspector");
+  if(control==="toggle"||control==="cycle"){
+    checkpoint();a.p[0]=(a.p[0]+1)%(gear[a.type].settings[0][3]+1);render();return;
+  }
+  drag = { dx: a.x - p.x, dy: a.y - p.y, moved: false,control,startY:p.y,startValue:a.p[0] };
   bench.setPointerCapture(e.pointerId);
   render();
   $("right").scrollTop = 0;
@@ -305,6 +393,13 @@ bench.onpointermove = (e) => {
   }
   const a = current(),
     p = point(e);
+  if(drag.control){
+    const [,,min,max,step]=gear[a.type].settings[0];
+    const fraction=(p.x-a.x)*Math.cos(a.rotation*Math.PI/180)+(p.y-a.y)*Math.sin(a.rotation*Math.PI/180);
+    const value=drag.control==="knob"?drag.startValue+(drag.startY-p.y)/5:50+fraction*(a.type==="rheo"?1.25:1);
+    a.p[0]=Math.min(max,Math.max(min,+((Math.round(value/step))*step).toFixed(4)));
+    inspect();update();return;
+  }
   a.x = Math.max(65, Math.min(735, p.x + drag.dx));
   a.y = Math.max(64, Math.min(535, p.y + drag.dy));
   update();
@@ -323,7 +418,7 @@ function activate(el) {
     state.wires.splice(+d.wire, 1);
   }
   if (d?.id != null) {
-    selected = +d.id;
+    panel("inspector");selected = +d.id;
     $("right").scrollTop = 0;
   } else if (!d) selected = pending = null;
   render();
@@ -359,11 +454,16 @@ function inspect() {
   const a = current(),
     panel = $("inspector");
   panel.innerHTML = "";
-  if (!a) return;
+  if (!a){panel.textContent=tr("Select equipment to adjust it.","नियंत्रण के लिए उपकरण चुनें।");return}
   const g = gear[a.type];
   panel.innerHTML = `<div class="row"><h2>${label(a)}</h2><button id="dismiss" aria-label="Deselect">✕</button></div>
-  <p>${g.description}<br>${g.ports.length ? "Select two terminals to wire." : "Drag or use arrow keys to position."}</p>
+  <p>${tr(g.description,g.ports.length?"दो सिरों को चुनकर तार लगाएं।":"खिसकाएं या तीर कुंजियों से स्थान बदलें।")}</p>
   <div id="outputs"></div>`;
+  const spec=scaleSpec(a);
+  if(spec){
+    action(panel,tr("Magnify scale","पैमाना बड़ा करें"),()=>magnify(a),"wide").id="magnify";
+    if(state.realistic) action(panel,a.zeroed?tr("Reset zero adjustment","शून्य समायोजन हटाएं"):tr("Calibrate zero","शून्य समायोजित करें"),()=>{checkpoint();a.zeroed=!a.zeroed;render()},"wide").id="calibrate";
+  }
   if (g.ports.length) {
     const leads = state.wires.filter((pair) => pair.some((pin) => parseInt(pin) === a.id));
     for (const pair of leads) {
@@ -390,9 +490,9 @@ function inspect() {
     const obj = i < a.p.length ? a.p : a,
       k = i < a.p.length ? i : i === a.p.length ? "x" : "y";
     const field = document.createElement("label");
-    field.append(name);
+    field.append(t(name));
     const input = document.createElement(names ? "select" : "input");
-    if (names) names.forEach((v, j) => input.add(new Option(v, j)));
+    if (names) names.forEach((v, j) => input.add(new Option(t(v), j)));
     else Object.assign(input, { type: "number", min, max, step });
     input.value = obj[k];
     field.append(input);
@@ -434,277 +534,147 @@ function inspect() {
   $("remove").onclick = remove;
   $("dismiss").onclick = () => {
     selected = null;
-    render();
+    document.querySelector('[data-panel="guide"]').click();render();
   };
 }
-function instructions() {
-  const l = lesson(),
-    panel = $("guide");
-  const refOpen = panel.querySelector("details")?.open;
-  if (!guided) {
-    panel.innerHTML =
-      '<h2>Free lab</h2><p>Add equipment from the shelf. Drag to arrange it, select two terminals to connect them, or select a wire to remove it. Select an instrument to adjust its settings.</p><button class="wide" id="blank">Start with a blank bench</button><p>Optical scale · 6 units = 1 cm. Keep sources on the left. Align optics horizontally.</p>';
-    $("blank").onclick = $("reset").onclick;
-    return;
-  }
-  const step = warning?.startsWith("Add ") ? 0 : warning ? 1 : state.rows.length ? 3 : 2;
-  const lines = [
-    ["Gather equipment", l.kit.map((t) => gear[t].name).join(", ") + "."],
-    ["Set up the experiment", warning || "Setup checked. Select any part to change its settings."],
-    ["Take readings", l.method],
-    ["Analyse results", state.rows.length + " saved observations. Open Notebook to graph and calculate."],
-  ];
-  const example = layout(l);
-  const needed = warning?.startsWith("Add ") ? l.kit.find((t) => "Add " + gear[t].name === warning) : null;
-  const available = [...state.parts];
-  const matched = example.parts.map((a) => {
-    const i = available.findIndex((b) => a.type === b.type);
-    return i < 0 ? a : available.splice(i, 1)[0];
-  });
-  const terminal = (p) => {
-    const a = matched[parseInt(p)];
-    return label(a) + " " + gear[a.type].ports["abcd".indexOf(p.at(-1))];
-  };
-  panel.innerHTML = `<div class="row"><h2>Experiment guide</h2><span class="tag">${step + 1} / 4</span></div>
-  ${lines.map(([title, body], i) => `<div class="step ${step === i ? "now" : step > i ? "done" : ""}"><span>${step > i ? "✓" : i + 1}</span><div><b>${title}</b><p>${body}</p></div></div>`).join("")}
-  <button class="wide" id="example">Show setup</button>
-  <div class="formula">${l.theory}</div>
-  <details><summary>Assembly reference</summary>Place parts in the listed order. ${example.wires.length ? example.wires.map((w) => "<p>" + w.map(terminal).join(" → ") + "</p>").join("") : "Align optical centres horizontally. Position the source left of the optics. Six position units = 1 cm."}</details>
-  <details><summary>Precautions & viva</summary>Check zero and scale before reading. Disconnect power before rewiring. Avoid parallax. <p>${l.viva}</p></details>
-  <a class="hint" href="https://cbseacademic.nic.in/web_material/CurriculumMain27/SecPart2/Physics_SecP2_2026-27.pdf" target="_blank" rel="noopener">CBSE Physics · 2026–27 ↗</a>`;
-  if (refOpen) panel.querySelector("details").open = true;
-  if (needed) {
-    const next = document.createElement("button");
-    next.textContent = warning;
-    next.className = "wide primary";
-    next.onclick = () => {
-      selected = null;
-      add(needed);
-      selected = null;
-      render();
-    };
-    panel.querySelector(".step.now>div").append(next);
-  }
-  if (guided && state.parts.length) {
-    const blank = document.createElement("button");
-    blank.className = "wide";
-    blank.textContent = "Build from scratch";
-    blank.onclick = $("reset").onclick;
-    $("example").after(blank);
-  }
-  $("example").onclick = () => {
-    checkpoint();
-    Object.assign(state, { parts: example.parts, wires: example.wires });
-    selected = pending = null;
-    render();
-  };
+function magnify(a){
+ const info=indication(a,result.out[a.id]||{},state);
+ show(label(a));
+ if(!info){content.textContent=tr("Connect the instrument to read the scale.","माप के लिए उपकरण जोड़ें।");return}
+ content.innerHTML=dialSvg(info,fmt)+`<p>${tr("Least count","अल्पतमांक")} · ${fmt(info.step)} · ${tr("Zero error","शून्य त्रुटि")} · ${fmt(info.offset)}</p><p class="hint">${tr("The lower scale magnifies one division per tick. Switch on realistic readings in bench settings to practise calibration.","नीचे बड़ा पैमाना है। शून्य समायोजन के अभ्यास के लिए वास्तविक माप चालू करें।")}</p>`;
+}
+function instructions(){
+ if(exam){exam.save(state);exam.guide();return}
+ guide({l:lesson(),state,plan,warning,guided,assigned:assignment,
+   add:type=>{add(type);panel("guide")},
+   example:()=>{checkpoint();const sample=layout(lesson());Object.assign(state,{parts:sample.parts,wires:sample.wires});selected=pending=null;panel("guide");render()},
+   reset:$("reset").onclick,
+   openBook:()=>$("book").click(),
+   recordViva:correct=>{checkpoint();state.viva={correct,tries:(state.viva?.tries||0)+1};render()}
+ });
 }
 function update() {
   result = simulate(state);
-  warning = guided ? check(state, lesson(), result) : result.warnings[0];
+  plan=guided?connections(state,lesson(),pending):{pins:[],wrong:[],missing:[]};
+  warning=guided?check(state,lesson(),result,plan):result.warnings[0];
+  for(const b of $("items").querySelectorAll("button"))b.classList.toggle("needed",!exam&&b.dataset.part===plan.missing[0]);
   draw();
-  const data = (a) => result.out[a.id] || {};
+  const measuredData=measured(state,result.out),data=a=>measuredData[a.id]||{};
   if (current() && $("outputs"))
-    $("outputs").innerHTML = Object.entries(data(current()))
-      .map(([k, v]) => `<div class="row hint">${k}<b>${fmt(v)}</b></div>`)
+    $("outputs").innerHTML = observation(current().type,data(current()))+Object.entries(data(current()))
+      .map(([k, v]) => `<div class="row hint">${t(k)}<b>${fmt(v)}</b></div>`)
       .join("");
-  readings = {};
-  const find = (t) => state.parts.find((a) => a.type === t);
-  const A = find("amp"),
-    V = find("volt"),
-    W = find("wire"),
-    G = find("gal"),
-    B = find("bridge"),
-    box = find("box");
-  if (A && V) {
-    const i = data(A)["I (A)"],
-      v = data(V)["V (V)"];
-    Object.assign(readings, { "Current (A)": i, "Voltage (V)": v });
-    if (i && Math.abs(i) > 1e-8) {
-      readings["Resistance (Ω)"] = v / i;
-      if (W) readings["ρ (µΩ m)"] = ((v / i) * Math.PI * (W.p[1] / 2) ** 2 * 100) / W.p[0];
-    }
-  }
-  if (B && G && box)
-    Object.assign(readings, {
-      "Balance (cm)": B.p[0],
-      "G (div)": data(G)["Deflection (div)"],
-      "X at null (Ω)": (box.p[0] * B.p[0]) / (100 - B.p[0]),
-    });
-  if (guided && lesson().kind === "iv" && find("diode")) {
-    const diode = data(find("diode"));
-    readings = { "Diode voltage (V)": diode["V (V)"], "Diode current (mA)": 1000 * diode["I (A)"], ...readings };
-  }
-  if (G && guided && find("dc")) {
-    const [r, k] = G.p,
-      I = 30 * k * 1e-6,
-      S = find("shunt")?.p[0];
-    if (lesson().kind === "half" && box && S) {
-      const angle = data(G)["Deflection (div)"];
-      const open = find("key")?.p[0];
-      readings["Deflection (div)"] = angle;
-      if (open) readings["Initial θ"] = angle;
-      else {
-        const before = state.rows.findLast((row) => row["Initial θ"]);
-        if (before && Math.abs(2 * angle - before["Initial θ"]) < 0.1) {
-          const resistance = (box.p[0] * S) / (box.p[0] - S);
-          readings["G at half (Ω)"] = resistance;
-          readings["k (µA/div)"] = (1e6 * find("dc").p[0]) / ((box.p[0] + resistance) * before["Initial θ"]);
-        }
-      }
-    }
-    if (lesson().kind === "convertA" && S) readings["Range (A)"] = I * (1 + r / S);
-    if (lesson().kind === "convertV" && box) readings["Range (V)"] = I * (r + box.p[0]);
-  }
-  if (guided && lesson().kit.includes("cell") && A && find("cell")) {
-    readings = {
-      "Load current (A)": data(A)["I (A)"],
-      "Terminal voltage (V)": data(find("cell"))["V (V)"],
-      ...readings,
-    };
-  }
-  if (guided && find("slab") && find("scope")) {
-    const slab = find("slab"),
-      depth = find("scope").p[0];
-    readings = {
-      "Thickness (cm)": slab.p[2],
-      "Focus (cm)": depth,
-      "Measured index": slab.p[2] / depth,
-      ...readings,
-    };
-  }
-  if (guided && find("concave") && find("convex") && find("screen")) {
-    const lens = data(find("concave"));
-    readings = {
-      "u₂ (cm)": lens["u₂ (cm)"],
-      "v₂ (cm)": lens["v₂ (cm)"],
-      "f₂ (cm)": 1 / (1 / lens["u₂ (cm)"] + 1 / lens["v₂ (cm)"]),
-      ...readings,
-    };
-  }
-  if (guided && find("vm") && find("convex")) {
-    const mirror = data(find("vm"));
-    readings = {
-      "Distance (cm)": mirror["Mirror to image (cm)"],
-      "Return error (cm)": mirror["Return error (cm)"],
-      "f at return (cm)": mirror["Mirror to image (cm)"] / 2,
-      ...readings,
-    };
-  }
-  if (guided && find("pot") && V)
-    readings = { "Length (cm)": find("pot").p[0], "Drop (V)": data(V)["V (V)"], ...readings };
-  if (guided && find("transformer") && V && find("ac")) {
-    const [np, ns] = find("transformer").p;
-    readings = {
-      "Ns / Np": ns / np,
-      "Vs / Vp": data(V)["V (V)"] / data(find("ac"))["V (V)"],
-      "Vs (V)": data(V)["V (V)"],
-      ...readings,
-    };
-  }
-  const priority =
-    "hollow liquid prism slab slit sono balls compass tg convex cm concave vm multi gal ldr coil pot volt amp wire".split(
-      " ",
-    );
-  const sorted = [...state.parts].sort(
-    (a, b) => (priority.indexOf(a.type) + 1 || 99) - (priority.indexOf(b.type) + 1 || 99),
-  );
-  for (const a of sorted) {
-    const prefix =
-      gear[a.type].name + (state.parts.filter((b) => b.type === a.type).length > 1 ? " " + (a.id + 1) : "");
-    for (const [k, v] of Object.entries(data(a))) readings[prefix + " · " + k] = v;
-    if (gear[a.type].group === "Optics") readings[prefix + " · X (cm)"] = a.x / 6;
-    gear[a.type].settings.forEach(([key], i) => (readings[prefix + " · set " + key] = a.p[i]));
-  }
-  for (const k in readings) if (!Number.isFinite(readings[k])) delete readings[k];
+  readings=observe(state, guided?lesson():null,result);
   $("values").innerHTML =
     Object.entries(readings)
       .slice(0, 3)
-      .map(([k, v]) => `<div>${k.split(" · ").at(-1)}<b>${fmt(v)}</b></div>`)
+      .map(([k, v]) => `<div>${t(k.split(" · ").at(-1))}<b>${fmt(v)}</b></div>`)
       .join("") || "Select an instrument to measure";
+  $("rowCount").hidden=!state.rows.length;$("rowCount").textContent=state.rows.length;
   if (warning && warning.startsWith("Add "))
     $("category").title = "Choose For this experiment to filter equipment";
   $("tip").textContent = pending
-    ? "Choose another terminal to connect"
-    : warning || "Drag to move · Select terminals to wire · Click a part to edit";
+    ? tr("Choose another terminal to connect","दूसरा सिरा चुनें")
+    : (exam&&warning?tr("Check your setup before recording.","माप से पहले संयोजन जाँचें।"):advice(warning)) || (view?tr("Drag the table to orbit · Select terminals to wire","घुमाने के लिए मेज़ खींचें · तार के लिए सिरे चुनें"):tr("Drag to move · Select terminals to wire · Tap a part for controls","खिसकाएं · सिरे जोड़ें · नियंत्रण के लिए उपकरण चुनें"));
   if (current() && !warning && !pending && innerWidth <= 860)
     $("tip").textContent = label(current()) + " · Edit settings below Equipment";
   $("tip").className = warning && !pending ? "warn" : "";
-  $("record").disabled = !Object.keys(readings).length || !!warning;
-  $("undo").disabled = !undo.length;
-  $("redo").disabled = !redo.length;
+  $("record").disabled = spectator() || !Object.keys(readings).length || !!warning;
+  refreshTutor();
+  $("undo").disabled = spectator()||!undo.length;
+  $("redo").disabled = spectator()||!redo.length;
 }
 function render() {
-  $("section").textContent = guided ? lesson().section : "Open workbench";
-  $("title").textContent = guided ? lesson().title : "Free lab";
+  $("section").textContent = guided ? t(lesson().subject)+" · "+t(lesson().section) : tr("Open workbench","खुली मेज़");
+  $("title").textContent = guided ? titleOf(lesson()) : t("Free lab");
   $("free").classList.toggle("active", !guided);
-  $("guided").classList.toggle("active", guided);
+  $("guided").classList.toggle("active",guided&&!exam);
+  $("exam").classList.toggle("active",!!exam);
+  $("exam").setAttribute("aria-pressed",!!exam);
   $("free").setAttribute("aria-pressed", !guided);
-  $("guided").setAttribute("aria-pressed", guided);
+  $("guided").setAttribute("aria-pressed",guided&&!exam);
   inspect();
   update();
-  instructions();
+  instructions();persist();
 }
 $("record").onclick = () => {
-  checkpoint();
-  state.rows.push({ ...readings });
-  instructions();
-  update();
-  notify("Reading " + state.rows.length + " added to Notebook");
+ if(warning||exam?.expired()||spectator())return;
+ checkpoint();
+ delete state.comparison;
+ state.trials??=state.rows.map(()=>null);
+ state.trials.push(trial(guided?lesson():null,state,readings));
+ state.rows.push({...readings});
+ render();
+ notify(tr("Reading added to Notebook","माप नोटबुक में जोड़ा गया")+" · "+state.rows.length);
 };
-const modal = $("modal"),
-  content = $("content");
-function show(title) {
-  $("heading").textContent = title;
-  content.replaceChildren();
-  modal.showModal();
-  modal.scrollTop = 0;
+function blank(i){
+ const l=lessons[i];
+ if(l.kind!=="repair")return empty();
+ const s=layout(l);
+ s.parts[1].p[0]=1;
+ s.wires=s.wires.map(w=>w.map(p=>p==="2a"?"2b":p==="2b"?"2a":p));
+ return s;
 }
-$("close").onclick = () => modal.close();
-modal.onclose = () => {
-  if (!modal.open) content.replaceChildren();
-};
-$("choose").onclick = () => {
-  show("Class XII · Experiments");
-  let section;
-  lessons.forEach((l, i) => {
-    if (section !== l.section) {
-      section = l.section;
-      content.insertAdjacentHTML("beforeend", "<h3>" + section + "</h3>");
-    }
-    const b = document.createElement("button");
-    b.className = "entry";
-    b.textContent = l.title;
-    b.append(" →");
-    b.onclick = () => {
-      checkpoint();
-      index = i;
-      guided = true;
-      state = empty();
-      if (l.kind === "repair") {
-        state = layout(l);
-        state.parts[1].p[0] = 1;
-        state.wires = state.wires.map((w) => w.map((p) => (p === "2a" ? "2b" : p === "2b" ? "2a" : p)));
-      }
-      selected = pending = null;
-      modal.close();
-      $("category").selectedIndex = 1;
-      $("search").value = "";
-      shelf();
-      render();
-      $("right").scrollTop = 0;
-    };
-    content.append(b);
-  });
+function openWork(i,data=blank(i)){
+ $("category").selectedIndex=1;$("search").value="";
+ restore({index:i,state:data,guided:true});
+ $("shelf").scrollTop=0;
+}
+function start(i){
+ checkpoint();openWork(i);
+}
+function cleanHistory(){
+ undo=[];redo=[];drag=null;
+}
+let previous;
+const spectator=()=>!!room?.connected&&!room.driver;
+function setLocks(){
+ for(const id of ["shelf","tools","bench","space","guide","inspector","record"])$(id).inert=spectator();
+ $("language").disabled=!!room?.connected;
+ for(const id of ["free","guided","save","saved","choose"])$(id).disabled=!!(exam||assignment||room?.connected);
+ $("classroom").disabled=!!exam;
+ $("exam").disabled=!!(assignment||room?.connected);
+ document.querySelector('[data-panel="tutor"]').hidden=!!exam;
+ const guide=document.querySelector('[data-panel="guide"]');
+ guide.textContent=exam?tr("Paper","प्रश्नपत्र"):tr("Guide","मार्गदर्शिका");
+}
+function leaveSession(){
+ $("session").hidden=true;$("session").replaceChildren();
+ cleanHistory();setLocks();
+ $("category").selectedIndex=0;$("search").value="";
+ restore(previous);previous=null;
+}
+const assessment=setupExam({
+ blank,
+ begin:controller=>{previous=snapshot();exam=controller;setLocks()},
+ open:(i,s)=>{cleanHistory();openWork(i,s)},
+ exit:()=>{exam=null;leaveSession()},
+ review:(i,s)=>{checkpoint();openWork(i,s)}
+});
+$("exam").onclick=()=>assessment.intro(lesson().subject);
+$("choose").onclick=()=>dashboard(lesson(),start);
+$("options").onclick=()=>{
+ show(tr("Bench settings","मेज़ की सेटिंग"));
+ for(const [obj,key,title,detail] of [
+  [prefs,"wood",tr("Wooden workbench","लकड़ी की मेज़"),tr("Turn off for the dotted grid.","बंद करने पर बिंदु जाल दिखेगा।")],
+  [prefs,"current",tr("Animate current","धारा का प्रवाह"),tr("Dots show conventional flow. AC alternates. Speed is illustrative.","बिंदु धारा की दिशा दिखाते हैं। चाल सांकेतिक है।")],
+  [state,"realistic",tr("Realistic readings","वास्तविक माप"),tr("Add rounding, zero error and small scatter to instrument readings. Calibrate from Controls.","माप में शून्य त्रुटि और छोटा विचलन जोड़ें। नियंत्रण से शून्य ठीक करें।")]
+ ]){
+   const field=document.createElement("label");field.className="pref";
+   const input=document.createElement("input");input.type="checkbox";input.checked=!!obj[key];input.id="pref-"+key;
+   input.onchange=()=>{if(obj===state)checkpoint();obj[key]=input.checked;write("prefs",prefs);$("stage").classList.toggle("wood",prefs.wood);render()};
+   field.append(input,title);const help=document.createElement("p");help.textContent=detail;field.append(help);content.append(field);
+ }
 };
 const key = "qplay.lab.v1";
 function library() {
   return JSON.parse(localStorage.getItem(key) || "[]");
 }
-$("save").onclick = () => {
+$("save").onclick=()=>saveCopy(snapshot());
+function saveCopy(copy){
   try {
     const entries = library();
-    entries.unshift({ ...snapshot(), date: new Date().toLocaleString() });
+    entries.unshift({ ...copy, date: new Date().toLocaleString() });
     localStorage.setItem(key, JSON.stringify(entries));
     notify("Saved on this device");
   } catch {
@@ -741,100 +711,43 @@ $("saved").onclick = () => {
     content.textContent = "Cannot access saved labs.";
   }
 };
-$("book").onclick = () => {
-  show("Practical notebook");
-  const rows = state.rows,
-    keys = [...new Set(rows.flatMap(Object.keys))];
-  content.innerHTML = `<h2>${$("title").textContent}</h2><p>${guided ? lesson().theory : ""}</p><p class="hint">${state.parts.map((a) => gear[a.type].name).join(", ")}</p>
-  <h3>Observations · ${rows.length}</h3><div class="scroll" id="table"></div>
-  <div id="chart"><div class="row"><label>X axis<select id="x"></select></label><label>Y axis<select id="y"></select></label></div>
-  <canvas aria-label="Observation graph"></canvas><p id="fitText"></p></div>
-  <label>Diagram, calculations and conclusion<textarea id="notes"></textarea></label>
-  <button id="csv">Export CSV</button><button id="print">Print report</button><button id="clear">Clear readings</button>`;
-  if (state.parts.length) {
-    const diagram = bench.cloneNode(true);
-    diagram.removeAttribute("id");
-    diagram.removeAttribute("style");
-    diagram.classList.add("diagram");
-    diagram.querySelectorAll("[tabindex]").forEach((g) => {
-      for (const attr of ["tabindex", "role", "data-id", "data-wire", "data-pin"]) g.removeAttribute(attr);
-    });
-    content.querySelector("h3").before(diagram);
-  }
-  $("notes").value = state.notes;
-  $("notes").oninput = (e) => (state.notes = e.target.value);
-  $("print").onclick = () => {
-    const notes = $("notes");
-    notes.style.height = notes.scrollHeight + 10 + "px";
-    window.print();
-  };
-  $("clear").onclick = () => {
-    checkpoint();
-    state.rows = [];
-    modal.close();
-    render();
-  };
-  $("csv").disabled = !rows.length;
-  $("chart").hidden = keys.length < 2;
-  if (!rows.length) {
-    $("table").textContent = "Record a reading on the bench to begin.";
+$("book").onclick=()=>{
+ if(spectator()){
+    notebook({state:structuredClone(state),l:guided?lesson():null,checkpoint:()=>{},change:()=>{},redraw:()=>{}});
+    $("notes").readOnly=true;
+    $("clear").previousElementSibling.disabled=true;$("clear").disabled=true;
+    $("heading").textContent=tr("Notebook · view only","नोटबुक · केवल देखें");
     return;
-  }
-  const table = measureTable({ columns: keys });
-  rows.forEach((r) => table.addRow(keys.map((k) => (r[k] == null ? "" : fmt(r[k])))));
-  $("table").append(table.element);
-  $("csv").onclick = () => {
-    const csv = [keys, ...rows.map((r) => keys.map((k) => r[k] ?? ""))]
-      .map((row) => row.map((c) => '"' + c + '"').join(","))
-      .join("\r\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
-    a.download = "observations.csv";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
-  if (keys.length < 2) return;
-  for (const id of ["x", "y"]) keys.forEach((k) => $(id).add(new Option(k, k)));
-  $("y").selectedIndex = 1;
-  function graph() {
-    const x = $("x").value,
-      y = $("y").value;
-    const points = rows
-      .filter((r) => x in r && y in r)
-      .map((r) => [r[x], r[y]])
-      .sort((a, b) => a[0] - b[0]);
-    const series = points.map((p) => ({ points: [p] }));
-    $("fitText").textContent = "Record three distinct settings to fit a line.";
-    if (points.length >= 3 && new Set(points.map((p) => p[0])).size >= 3) {
-      const { gradient, intercept } = fitLine(
-        points.map((p) => p[0]),
-        points.map((p) => p[1]),
-      );
-      series.push({ points: [points[0][0], points.at(-1)[0]].map((t) => [t, t * gradient + intercept]) });
-      $("fitText").textContent = "Linear fit · slope " + fmt(gradient) + " · intercept " + fmt(intercept);
-    }
-    if (guided && lesson().kind === "rho" && x === "Current (A)" && y === "Voltage (V)" && points.length >= 3) {
-      const sample = rows[0];
-      const d = "Resistance wire · set Diameter (mm)",
-        l = "Resistance wire · set Length (cm)";
-      if (
-        sample[d] &&
-        sample[l] &&
-        rows.every((r) => r[d] === sample[d] && r[l] === sample[l]) &&
-        new Set(points.map((p) => p[0])).size >= 3
-      ) {
-        const { gradient } = fitLine(
-          points.map((p) => p[0]),
-          points.map((p) => p[1]),
-        );
-        $("fitText").textContent +=
-          " · ρ = " + fmt((gradient * Math.PI * (sample[d] / 2) ** 2 * 100) / sample[l]) + " µΩ m";
-      }
-    }
-    plot(content.querySelector("canvas"), { xLabel: x, yLabel: y, series });
-  }
-  $("x").onchange = $("y").onchange = graph;
-  graph();
+ }
+ notebook({state,l:guided?lesson():null,exam,checkpoint,change:()=>{persist();instructions()},redraw:render,assignment,submit:()=>classwork.submit()});
 };
-shelf();
-render();
+const pairing=setupPairing({
+ current:snapshot,
+ begin:shared=>{
+   previous=snapshot();room=shared;cleanHistory();setLocks();
+ },
+ load:data=>{cleanHistory();restore(data)},
+ finish:()=>{room=null;leaveSession()},
+ update:()=>{setLocks();render()},
+ importCopy:data=>{checkpoint();restore(data)},
+ saveCopy
+});
+const classwork=setupClass({
+ current:snapshot,
+ begin:(a,s)=>{
+   previous=snapshot();assignment=a;cleanHistory();setLocks();
+   openWork(a.lesson,s||blank(a.lesson));
+ },
+ finish:()=>{assignment=null;leaveSession()},
+ canStart:()=>!(exam||room?.connected||assignment),
+ review:data=>{checkpoint();restore(data)},
+ peers:()=>pairing.open()
+});
+$("classroom").onclick=()=>room?.connected?pairing.controls():classwork.home();
+panel("guide");
+const draft=read("draft",null);
+if(draft?.state&&lessons[draft.index]){
+ restore(draft);
+}else{shelf();render()}
+
+if(!assessment.resume())classwork.restore();

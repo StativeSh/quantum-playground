@@ -1,6 +1,7 @@
+import { measurements } from "./stations.js";
 import { gear } from "./equipment.js";
-import { circuit, nodes } from "./circuit.js";
-import { layout } from "./lessons.js";
+import { circuit } from "./circuit.js";
+import { connections, wireMessage } from "./connections.js";
 const rad = Math.PI / 180;
 const dist = (a, b) => Math.abs(a.x - b.x) / 6;
 const lenses = ["convex", "concave", "cm", "vm"];
@@ -12,8 +13,8 @@ export function simulate(state) {
     warnings = [],
     lines = [];
   const get = (t) => parts.find((a) => a.type === t);
-  const line = (x, y, X, Y, color = "#eb8832") => lines.push({ x, y, X, Y, color });
-  circuit(state, out, warnings);
+  const line = (x, y, X, Y, color = "#eb8832",virtual=false) => lines.push({ x, y, X, Y, color,virtual });
+  const flow=circuit(state, out, warnings) || [];
   const source = get("candle") || get("needle"),
     screen = get("screen");
   const liquid = get("liquid"),
@@ -62,8 +63,10 @@ export function simulate(state) {
     if (t === "slit" && screen && get("laser")) {
       const laser = get("laser"),
         D = dist(a, screen);
-      if (screen.x <= a.x || laser.x >= a.x || Math.abs(laser.y - a.y) > 20)
-        warnings.push("Align laser → slit → screen.");
+      if(screen.x<=a.x || laser.x>=a.x || Math.abs(laser.y-a.y)>20 || Math.abs(screen.y-a.y)>20 || [a,screen,laser].some(p=>p.rotation%180)){
+        warnings.push("Align laser → slit → screen. Keep their centres level.");
+        continue;
+      }
       const width = (2 * laser.p[0] * 1e-6 * D * 10) / v;
       out[id] = { "D (cm)": D, "Central width (mm)": width };
       line(laser.x, laser.y, a.x, a.y, "#f34c46");
@@ -138,7 +141,15 @@ export function simulate(state) {
           out[b.id] = { ...out[b.id], "v₂ (cm)": v2, "u₂ (cm)": s, "F pair (cm)": (F * f(b)) / (F + f(b) - d) };
         }
       }
-      for (const y of points) line(last.x, y, X, a.y - h * M);
+      const direction=["cm","vm"].includes(last.type)?-1:1;
+      const virtual=(X-last.x)*direction<0;
+      for (const y of points){
+        line(last.x,y,X,a.y-h*M,"#cc5c14",virtual);
+        if(virtual){
+          const length=direction*300;
+          line(last.x,y,last.x+length,y+(a.y-h*M-y)*length/(X-last.x));
+        }
+      }
       if (screen) {
         const real = (X - last.x) * (["cm", "vm"].includes(last.type) ? -1 : 1) > 0;
         out[screen.id] = real
@@ -147,9 +158,16 @@ export function simulate(state) {
         if (Math.abs(screen.y - a.y) > 30) warnings.push("Move the screen onto the axis.");
       }
       if (liquid && get("plane")) {
+        lines.length=0;
         const [l, s] = get("spher")?.p || [3, 0.375],
           R = (l * l) / (0.6 * s) + s / 20;
         const target = mirror ? (2 * F) / liquid.p[0] : 1 / (1 / F - (liquid.p[0] - 1) / R);
+        // Show the rays travelling towards and back from the reflecting assembly.
+        for(const sign of [-1,1]){
+          const y=a.y+sign*26;
+          line(source.x,source.y,a.x,y);
+          line(a.x,y,source.x,source.y+sign*(u-target)*4,"#11847b");
+        }
         out[liquid.id] = {
           "Air (cm)": mirror ? 2 * F : F,
           "Liquid (cm)": target,
@@ -159,6 +177,7 @@ export function simulate(state) {
       }
     }
   }
+  measurements(parts,out);
   for (const data of Object.values(out))
     for (const k in data) {
       if (!Number.isFinite(data[k])) {
@@ -166,11 +185,11 @@ export function simulate(state) {
         warnings.push("Singular setting · vary separation or range.");
       } else if (Math.abs(data[k]) < 1e-9) data[k] = 0;
     }
-  return { out, warnings: [...new Set(warnings)], lines };
+  return { out, warnings: [...new Set(warnings)], lines,flow };
 }
 
 // Match connectivity, allowing any wire routing within an equipotential node.
-export function check(state, l, result) {
+export function check(state, l, result, plan=connections(state,l)) {
   if (l.kind === "multi") {
     const meter = state.parts.find((a) => a.type === "multi");
     if (!meter || !state.parts.some((a) => a.type === "r")) return meter ? "Add Resistor" : "Add Multimeter";
@@ -185,45 +204,21 @@ export function check(state, l, result) {
       return "Connect both probes. Use parallel for voltage and series for current.";
     return "";
   }
-  const pool = [...state.parts],
-    used = [];
-  for (const t of l.kit) {
-    const i = pool.findIndex(
-      (a) =>
-        a.type === t ||
-        (l.kind === "image" && t === "convex" && a.type === "cm") ||
-        (l.kind === "test" && t === "led" && a.type === "diode"),
-    );
-    if (i < 0) return "Add " + gear[t].name;
-    used.push(pool.splice(i, 1)[0]);
-  }
-  if (l.nets) {
-    const expected = nodes(layout(l)),
-      actual = nodes(state);
-    const match = (swap = -1, reference = expected) => {
-      const forward = {},
-        back = {};
-      for (const [pin, node] of Object.entries(reference)) {
-        const port = +pin[0] === swap ? (pin[1] === "a" ? "b" : "a") : pin[1];
-        const id = actual[used[+pin[0]].id + port];
-        if ((forward[node] && forward[node] !== id) || (back[id] && back[id] !== node)) return false;
-        forward[node] = id;
-        back[id] = node;
-      }
-      return true;
-    };
-    if (
-      !match() &&
-      !(l.kind === "iv" && match(4)) &&
-      !(l.kind === "test" && match(1)) &&
-      !(l.kind === "pair" && match(-1, nodes(layout({ ...l, nets: "0a1a 1b2a3a4a 2b3b0b4b" }))))
-    )
-      return "Check terminals against the wiring list.";
-  }
-  if (result.warnings.length) return result.warnings[0];
+  if(plan.missing.length)return wireMessage(state,plan);
+  if(result.warnings.some(w=>w.includes("reversed")||w.includes("Short circuit")))return result.warnings.find(w=>w.includes("reversed")||w.includes("Short circuit"));
+  const problem=wireMessage(state,plan);
+  if(problem)return problem;
+  const {used}=plan;
+  if(result.warnings.length)return result.warnings[0];
+  if(l.kind==="rho"&&used[1].p[0])return "Close the plug key to measure current.";
+  if(l.kind==="iv"&&used[4].p[0])return "Use a working diode for the I–V curve.";
   const read = (i, k) => result.out[used[i].id]?.[k];
-  if (l.kind === "bridge" && Math.abs(read(3, "Deflection (div)")) > 0.5)
-    return "Balance the jockey or adjust the resistance box.";
+  if(l.kind==="bridge"){
+    const X=used[1].type==="wire"?read(1,"R (Ω)"):used[1].p[0],Y=used[5]?.type==="r"?used[5].p[0]:null;
+    const R=Y==null?X:l.nets.includes("1b5a")?X+Y:X*Y/(X+Y);
+    const error=used[4].p[0]-100*R/(R+used[2].p[0]);
+    if(Math.abs(error)>0.05001)return error<0?"Slide the jockey right to reduce the imbalance.":"Slide the jockey left to reduce the imbalance.";
+  }
   if (l.kind === "repair" && used[1].p[0]) return "Close the key.";
   if (l.kind === "rho" && (used[4].p[1] !== used[6].p[0] || used[4].p[0] !== used[7].p[0]))
     return "Match gauge and scale to the wire dimensions.";

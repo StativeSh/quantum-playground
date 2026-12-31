@@ -34,7 +34,7 @@
 <div id="items"></div>
 </aside>
 <section id="center">
-<div class="bar"><div><small id="section"></small><h1 id="title"></h1></div>
+<div class="bar"><div><small id="section"></small><div class="titleLine"><h1 id="title"></h1><button id="topicStar"></button></div></div>
 <button id="choose" data-icon="list">Experiments</button></div>
 <div id="session" hidden></div>
 <div id="stage" class="wood">
@@ -42,6 +42,7 @@
 <button id="undo" title="Undo" aria-label="Undo" data-icon="undo"></button>
 <button id="redo" title="Redo" aria-label="Redo" data-icon="redo"></button>
 <button id="reset" title="Clear bench" aria-label="Clear bench" data-icon="trash"></button>
+<button id="loupe" data-icon="magnifier" title="Magnifying glass"></button>
 <button id="options" title="Bench settings" aria-label="Bench settings" data-icon="settings"></button>
 </div>
 <div id="zoom">
@@ -52,6 +53,15 @@
 <div id="viewport"><svg id="bench" viewBox="0 0 800 600" aria-label="Interactive workbench"></svg></div>
 <div id="space" hidden></div>
 <div id="tip" role="status"></div>
+</div>
+<div id="lightStrip" hidden>
+  <div id="opticStatus"></div>
+  <div class="opticActions">
+    <button id="alignOptics"></button>
+    <button id="rayToggle"></button>
+    <button id="liftElement" hidden></button>
+    <button id="opticalDetail" class="primary"></button>
+  </div>
 </div>
 <div id="live"><div><small><i></i> Live readings</small><div id="values" aria-live="polite"></div></div>
 <button class="primary" id="record" data-icon="plus">Record</button></div>

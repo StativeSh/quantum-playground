@@ -30,7 +30,7 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
  <select id="series" aria-label="Sample" ${sets.length<2?"hidden":""}></select></div>
  <div class="scroll" id="table"></div>
  <section id="chart" ${keys.length<2?"hidden":""}>
- <div class="row"><label>${tr("X axis","X अक्ष")}<select id="x"></select></label><label>${tr("Y axis","Y अक्ष")}<select id="y"></select></label></div>
+ <div id="graphPresets"></div>\n <div class="row"><label>${tr("X axis","X अक्ष")}<select id="x"></select></label><label>${tr("Y axis","Y अक्ष")}<select id="y"></select></label></div>
  <label class="check"><input type="checkbox" id="linear"> ${tr("Fit a straight line","सरल रेखा की ढाल")}</label>
  <canvas aria-label="Observation graph"></canvas>
  <p class="formula" id="fitText"></p>
@@ -45,6 +45,7 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
    const p=document.createElement("p");p.textContent=name+" · "+v;$("intro").append(p);
  }
  const diagram=$("bench").cloneNode(true);
+ diagram.querySelector("#benchScene")?.removeAttribute("id");
  diagram.removeAttribute("id");diagram.removeAttribute("style");diagram.classList.add("diagram");
  for(const el of diagram.querySelectorAll("[tabindex],[data-control]")){
    for(const attr of ["tabindex","role","data-id","data-wire","data-pin","data-control","style"])el.removeAttribute(attr);
@@ -77,7 +78,8 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
    const summary=analysis?.details.join(" · ")||"";
    const evidence=l?.instrument?groupRows.map(r=>observation(l.instrument,r)).filter(Boolean).join(" · "):"";
    const detail=[summary,error,evidence].filter(Boolean).join("\n");
-   const reportKeys=[...new Set([x,y,...cols].filter(k=>cols.includes(k)))].slice(0,5);
+   const extra=l?.id===1?["Known (Ω)","X at null (Ω)","ρ (µΩ m)"]:l?.kind==="half"?["Initial θ","G at half (Ω)","k (µA/div)"]:[];
+   const reportKeys=[...new Set([x,y,...extra,...cols].filter(k=>cols.includes(k)))].slice(0,5);
    return {rows:groupRows,keys:reportKeys,name:sampleName(g,i),analysis,x,y,detail,values};
  }
  function graph(){
@@ -107,6 +109,9 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
  $("series").onchange=table;
  for(const id of ["x","y"])keys.forEach(k=>$(id).add(new Option(t(k),k)));
  $("y").selectedIndex=1;
+ if(l?.id===9&&keys.includes("Mirror (cm)")&&keys.includes("I₁ (cm)")){
+   $("x").value="Mirror (cm)";$("y").value="I₁ (cm)";
+ }
  $("linear").checked=!curve(l);
  if(state.axes && state.axes.slice(0,2).every(k=>keys.includes(k))){
    [$("x").value,$("y").value,$("linear").checked]=state.axes;
@@ -115,6 +120,28 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
    state.axes=[$("x").value,$("y").value,$("linear").checked];
    state.comparison={};graph();change();
  };
+ function preset(title,x,y,linear=false){
+    if(!keys.includes(x)||!keys.includes(y))return;
+    action($("graphPresets"),title,()=>{
+      $("x").value=x;$("y").value=y;$("linear").checked=linear;$("x").onchange();
+    });
+ }
+ if([8,10,28].includes(l?.id)){
+   preset("u · v","u (cm)","v (cm)");
+   preset("1/u · 1/v","1/u (cm⁻¹)","1/v (cm⁻¹)",true);
+   preset(tr("Magnification","आवर्धन"),"u (cm)","Magnification");
+ }
+ if(l?.id===11)preset("u₂ · v₂","u₂ (cm)","v₂ (cm)");
+ if(l?.id===9)preset(tr("Mirror & first image","दर्पण और पहला प्रतिबिंब"),"Mirror (cm)","I₁ (cm)");
+ if([12,34].includes(l?.id)){
+   const k=l.id===12?"Glass prism · ":"Hollow prism · ";
+   preset("i · δ",k+"i (°)",k+"Deviation (°)");
+   preset("i · e",k+"i (°)",k+"e (°)");
+ }
+ if(l?.kind==="iv"){
+    preset(tr("I–V curve","I–V वक्र"),"Diode voltage (V)","Diode current (mA)");
+    preset(tr("Reverse · µA","पश्च · µA"),"Diode voltage (V)","Reverse current (µA)");
+ }
  $("measured").oninput=$("reference").oninput=()=>{
     const values=[$("measured").valueAsNumber,$("reference").valueAsNumber];
     $("error").textContent=compare(...values)||referenceText;

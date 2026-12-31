@@ -1306,3 +1306,323 @@ def test_lab_physics(browser):
     assert results["resonance"] == pytest.approx(50)
     assert results["width"] == pytest.approx(5.2)
     page.close()
+
+
+def test_lab_all_guides_and_assessment(browser):
+    """Run complete multi-trial protocols, including both full-score papers."""
+    page = browser.new_page()
+    page.goto(PAGE + "lab/")
+    script = Path(__file__).with_name("lab_trials.js").read_text(encoding="utf-8")
+    result = page.evaluate(script)
+    assert result["errors"] == []
+    assert result["count"] == 118
+    page.close()
+
+
+def lab_page(browser, context=None):
+    if context is None:
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+    else:
+        page = context.new_page()
+    page.all_errors = []
+    page.on("pageerror", lambda err: page.all_errors.append(str(err)))
+    page.goto(PAGE + "lab/")
+    page.wait_for_selector("#bench [data-id]")
+    return page
+
+
+def choose_practical(page, index):
+    page.click("#choose")
+    page.click(f'.entry[data-lesson="{index}"]')
+    page.click("#example")
+
+
+def test_lab_starred_and_resume(browser):
+    page = lab_page(browser)
+    page.goto(PAGE + "lab/#starred")
+    page.wait_for_selector(".entry")
+    expected = [0, 1, 3, 2, 9, 11, 12, 16, 4]
+    assert page.locator(".entry").evaluate_all("a => a.map(b => +b.dataset.lesson)") == expected
+    page.click("[data-star='3']")
+    page.reload()
+    page.wait_for_selector(".entry")
+    assert page.locator(".entry").count() == 8
+    page.click("#restoreIndex")
+    page.click("[data-lesson='1']")
+    assert "resistivity" in page.inner_text("#title")
+    page.click("#record")
+    page.click("#book")
+    assert "1.1" in page.inner_text("#fitText")
+    page.fill("#notes", "Found the null at 50 cm.")
+    page.click("#close")
+    choose_practical(page, 16)
+    assert page.locator("#rowCount").is_hidden()
+    page.click("#reverseBias")
+    assert "µA" in page.inner_text("#values")
+    assert "Microammeter" in page.text_content("#bench")
+    page.click("#record")
+    page.click("#choose")
+    page.click("#starred")
+    page.click("[data-lesson='1']")
+    assert page.inner_text("#rowCount") == "1"
+    page.click("#book")
+    assert page.input_value("#notes") == "Found the null at 50 cm."
+    with page.expect_download() as output:
+        page.click("#pdf")
+    assert output.value.path().read_bytes().startswith(b"%PDF-1.4")
+    assert not page.all_errors
+    page.close()
+
+
+def test_lab_direct_controls_and_light(browser):
+    page = lab_page(browser)
+    controls = page.locator("#bench")
+    flow = controls.locator("path.current")
+    assert flow.count() >= 4
+    assert flow.first.evaluate("e=>getComputedStyle(e).animationName") == "flow"
+    controls.locator('[data-control="power"]').click()
+    assert flow.count() == 0
+    assert page.is_disabled("#record")
+    page.reload()
+    page.wait_for_selector("#bench [data-id]")
+    assert flow.count() == 0
+    controls.locator('[data-control="power"]').click()
+
+    def drag_control(selector, dx, dy):
+        rect = controls.locator(selector).first.bounding_box()
+        x = rect["x"] + rect["width"] / 2
+        y = rect["y"] + rect["height"] / 2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + dx, y + dy, steps=3)
+        page.mouse.up()
+        return float(page.locator('#inspector [data-setting="0"]').input_value())
+
+    assert drag_control('[data-control="knob"]', 0, -12) > 6
+    assert drag_control('[data-control="slide"]', 30, 0) > 15
+    controls.locator('[data-control="toggle"]').click()
+    assert not flow.count()
+    page.click("#undo")
+    assert flow.count() > 0
+    page.click("#loupe")
+    controls.locator("[data-id='2']").hover()
+    assert page.is_visible("#magnifyingGlass")
+    page.keyboard.press("]")
+    assert page.inner_text("#magnifyingGlass b") == "4×"
+    page.keyboard.press("m")
+    assert not page.is_visible("#magnifyingGlass")
+    choose_practical(page, 1)
+    controls.locator('[data-control="decade-1"]').click()
+    assert page.is_disabled("#record")
+    assert "jockey" in page.inner_text("#tip")
+    page.click("#undo")
+    assert page.is_enabled("#record")
+    assert drag_control('[data-control="slide"]', 12, 0) > 50
+    choose_practical(page, 19)
+    lit = controls.locator(".illumination[data-brightness]")
+    initial = lit.evaluate_all("a => a.map(e => +e.dataset.brightness)")
+    assert len(initial) == 3 and min(initial) > 0
+    controls.locator('[data-control="toggle"]').first.click()
+    final = lit.evaluate_all("a => a.map(e => +e.dataset.brightness)")
+    assert final[0] == 0 and final[1] > initial[1]
+    page.click("#options")
+    page.uncheck("#pref-current")
+    page.uncheck("#pref-wood")
+    assert not flow.count()
+    assert "wood" not in (page.get_attribute("#stage", "class") or "")
+    assert not page.all_errors
+    page.close()
+
+
+def test_lab_optics_diagrams_and_readings(browser):
+    page = lab_page(browser)
+    for index in [9, 11]:
+        choose_practical(page, index)
+        page.click("#opticalDetail")
+        assert page.locator("#opticalGraph svg").count() == 1
+        page.click("#detailLift")
+        assert page.is_disabled("#lightRecord")
+        page.click("#findFocus")
+        assert "Mark" in page.inner_text("#detailLift")
+        page.click("#detailLift")
+        page.click("#findFocus")
+        assert "marked" in page.inner_text("#lightHelp")
+        page.click("#lightRecord")
+        page.click("#close")
+        assert page.inner_text("#rowCount") == "1"
+        if index == 9:
+            assert "Coincidence" in page.inner_text("#opticStatus")
+        else:
+            assert "-60" in page.inner_text("#values")
+    choose_practical(page, 12)
+    page.click("#opticalDetail")
+    set_slider(page, "opt-1-0", 10)
+    assert page.is_disabled("#lightRecord")
+    assert "internal reflection" in page.inner_text("#lightMessage")
+    for angle in [35, 40, 45, 48, 49, 52, 55, 60]:
+        set_slider(page, "opt-1-0", angle)
+        page.click("#lightRecord")
+    page.locator("#lightActions button").last.click()
+    assert page.input_value("#x").endswith("i (°)")
+    assert page.input_value("#y").endswith("Deviation (°)")
+    assert "δmin" in page.inner_text("#fitText")
+    assert float(page.input_value("#measured")) == pytest.approx(1.5, abs=0.001)
+    page.click("#close")
+    choose_practical(page, 27)
+    page.click("#opticalDetail")
+    assert "5.2 mm" in page.inner_text("#lightMetrics")
+    set_slider(page, "opt-1-0", 0.05)
+    assert "10.4 mm" in page.inner_text("#lightMetrics")
+    assert not page.all_errors
+    page.close()
+
+
+def test_lab_ray_geometry(browser):
+    page = lab_page(browser)
+    values = page.evaluate("""async () => {
+      const {layout,lessons} = await import("./lessons.js");
+      const {simulate} = await import("./physics.js");
+      const {intensity,minimumDeviation} = await import("./optics.js");
+      const bench = i=>layout(lessons[i]);
+      const vm = bench(9);
+      const r=simulate(vm), needle=vm.parts[0];
+      const back=r.lines.filter(l=>l.back);
+      vm.parts[2].x+=10;
+      const shifted=simulate(vm).optics;
+      const lens=bench(10);
+      lens.parts[0].x=lens.parts[1].x-60;
+      const virtual=simulate(lens);
+      lens.parts[0].x-=60;
+      const parallel=simulate(lens);
+      const concave=simulate(bench(11));
+      const prism=bench(12);
+      prism.parts[1].p[0]=Math.asin(0.75)*180/Math.PI;
+      const p=simulate(prism).optics;
+      const slab=simulate(bench(26)).optics;
+      return {
+        retrace:back.filter(l=>Math.abs(l.X-needle.x)<1e-6&&Math.abs(l.Y-needle.y)<1e-6).length,
+        away: shifted.imageX-needle.x,
+        virtual:[virtual.optics.virtual, virtual.optics.magnification,virtual.optics.imageDistance],
+        parallel:parallel.optics.infinite,
+        lens:[concave.optics.virtualObject,concave.optics.imageDistance,concave.optics.magnification],
+        prism:[p.i-p.e,p.r+p.r2-p.A,p.deviation*180/Math.PI],
+        slab:[slab.deviation,slab.i-slab.e],
+        intensity:[intensity(0,5),intensity(2.5,5)],
+        noTurn:!minimumDeviation([[30,50],[35,44],[40,40]])
+      };
+    }""")
+    assert values["retrace"] == 2 and abs(values["away"]) > 1
+    assert values["virtual"] == pytest.approx([1, 2, -20])
+    assert values["parallel"]
+    assert values["lens"] == pytest.approx([20, 30, -1.5])
+    assert values["prism"] == pytest.approx([0, 0, 2 * math.degrees(math.asin(0.75)) - 60])
+    assert values["slab"] == pytest.approx([0, 0])
+    assert values["intensity"] == pytest.approx([1, 0])
+    assert values["noTurn"]
+    assert not page.all_errors
+    page.close()
+
+
+def test_lab_scales_exam_and_saved_work(browser):
+    page = lab_page(browser)
+    page.click("#options")
+    page.check("#pref-realistic")
+    page.click("#close")
+    page.click('#bench [data-id="6"]')
+    page.click("#calibrate")
+    page.click("#magnify")
+    page.fill("#readScale", "0.5")
+    page.click("#testReading")
+    assert "Correct" in page.inner_text("#readResult")
+    page.click("#close")
+    page.click("#record")
+    page.click("#exam")
+    page.select_option("#duration", "15")
+    page.click("#startExam")
+    page.wait_for_selector("#timeLeft")
+    assert page.locator('[data-panel="tutor"]').is_hidden()
+    assert page.locator("#example").count() == 0
+    page.click("#viva")
+    assert page.locator("fieldset").count() == 5
+    page.locator("fieldset input").first.check()
+    page.reload()
+    page.wait_for_selector("#timeLeft")
+    page.click("#viva")
+    assert page.locator("fieldset input").first.is_checked()
+    page.click("#close")
+    page.click("#submitExam")
+    page.click("#confirmExam")
+    assert "/ 30" in page.inner_text("#marks")
+    page.click("#close")
+    assert page.inner_text("#rowCount") == "1"
+    assert page.locator("[data-panel='tutor']").is_visible()
+    page.click("[data-panel='tutor']")
+    page.fill("#question", "What if I double the voltage?")
+    page.click("#ask button")
+    page.wait_for_function("document.querySelector('#conversation').innerText.includes('12')")
+    assert "6.0 V" in page.locator('#bench [data-id="0"]').text_content()
+    assert not page.all_errors
+    page.close()
+
+
+def test_lab_classroom_transfer(browser):
+    teacher = lab_page(browser)
+    teacher.click("#classroom")
+    teacher.click("#teacherView")
+    teacher.click("#newTask")
+    teacher.select_option("#taskLesson", "12")
+    teacher.fill("#taskNotes", "Plot incidence against deviation.")
+    teacher.click("#createTask")
+    student = browser.new_page()
+    student.goto(teacher.input_value("#taskLink"))
+    student.click("#acceptTask")
+    assert student.locator("#example").count() == 0
+    assert student.is_disabled("#choose")
+    for kind in ["ray", "prism", "board", "pins", "pro"]:
+        student.click(f'[data-part="{kind}"]')
+    student.click("#record")
+    student.click("#handIn")
+    student.fill("#studentCode", "Student 01")
+    with student.expect_download() as work:
+        student.click("#downloadWork")
+    teacher.set_input_files("#importFile", {
+        "name": "work.json", "mimeType": "application/json",
+        "buffer": work.value.path().read_bytes(),
+    })
+    teacher.click("[data-work]")
+    teacher.fill("#teacherMark", "7.5")
+    teacher.fill("#feedback", "Review your graph.")
+    teacher.click("#saveReview")
+    with teacher.expect_download() as csv:
+        teacher.click("#gradebook")
+    gradebook = csv.value.path().read_text(encoding="utf-8")
+    assert "Student 01" in gradebook and "7.5" in gradebook and "Review your graph." in gradebook
+    assert not teacher.all_errors
+    student.close()
+    teacher.close()
+
+
+def test_lab_shared_controls(browser):
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = lab_page(browser, context)
+    partner = lab_page(browser, context)
+    for p in [page, partner]:
+        p.click("#classroom")
+        p.click("#pairUp")
+    page.click("#hostTab")
+    partner.click("#joinTab")
+    partner.fill("#roomCode", page.input_value("#roomCode"))
+    partner.click("#joinRoom")
+    page.wait_for_selector("#passControl")
+    assert partner.is_disabled("#record")
+    page.click("#record")
+    partner.wait_for_selector("#rowCount")
+    assert partner.inner_text("#rowCount") == "1"
+    page.click("#passControl")
+    partner.wait_for_selector("#passControl")
+    partner.click('#bench [data-control="power"]')
+    page.wait_for_function("document.querySelector('#tip').textContent.includes('Turn on')")
+    partner.click("#leaveRoom")
+    page.wait_for_selector("#keepShared")
+    assert not page.all_errors and not partner.all_errors
+    context.close()

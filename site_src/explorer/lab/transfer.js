@@ -47,7 +47,7 @@ export function cleanSnapshot(input){
       return bounded(a.p[i],lo,hi);
    });
    def.ports.forEach((_,i)=>pins.add(a.id+"abcd"[i]));
-   return {type:a.type,id:a.id,x:bounded(a.x,65,735),y:bounded(a.y,64,535),rotation:a.rotation,p,zeroed:!!a.zeroed};
+   return {type:a.type,id:a.id,x:bounded(a.x,65,735),y:bounded(a.y,64,535),rotation:a.rotation,p,zeroed:!!a.zeroed,...(["vm","concave"].includes(a.type)&&a.parked===true?{parked:true}:{}),...(["dc","wire"].includes(a.type)&&a.positiveLeft?{positiveLeft:true}:{}),...(["dc","ac"].includes(a.type)&&a.off===true?{off:true}:{})};
  });
  const wires=s.wires.map(([u,v])=>{
    requireValue(pins.has(u)&&pins.has(v)&&u!==v);
@@ -67,6 +67,10 @@ export function cleanSnapshot(input){
     return {lesson:t.lesson===-1?-1:id(t.lesson),setting:plain(t.setting,2000),group:group(t.group),realistic:!!t.realistic};
  });
  const state={parts,wires,rows,trials,notes:plain(s.notes??"",5000),realistic:!!s.realistic};
+ if(s.imageMark){
+    const m=s.imageMark;
+    state.imageMark={x:bounded(m.x,65,735),object:bounded(m.object,65,735),lens:bounded(m.lens,65,735),f:bounded(m.f,2,100)};
+ }
  if(s.viva)state.viva={correct:s.viva.correct===true,tries:bounded(s.viva.tries,0,1e6)};
  if(Array.isArray(s.axes)&&s.axes.slice(0,2).length===2&&s.axes.slice(0,2).every(k=>columns.has(k))){
     state.axes=[s.axes[0],s.axes[1],!!s.axes[2]];

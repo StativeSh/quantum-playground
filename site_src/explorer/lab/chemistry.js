@@ -31,11 +31,16 @@ chem("paperPH","Indicator paper","सूचक पत्र","strip",[]);
 chem("pipette","Pipette","पिपेट","dropper",[volume]);
 chem("glasswork","Glassware station","काँच उपकरण","tube",[select("Task","Measure length","Bend","Taper","Check cork fit"),["Length (cm)",20,5,50,1],["Bend (°)",60,0,180,1],["Inner diameter (mm)",4,1,10,0.1]],
  ([task,l,a,d])=>({"Task":task,"Length (cm)":l,"Bend (°)":a,"Bore area (mm²)":Math.PI*d*d/4}));
-chem("phase","Phase bath","अवस्था पात्र","vessel",[["Heat supplied (kJ)",10,0,50,0.1],select("Sample","Ice","Water")],
+chem("phase","Phase bath","अवस्था पात्र","vessel",[["Heat supplied (kJ)",2,0,50,0.1],select("Sample","Ice","Water")],
  ([q,s])=>{
-   const transition=s?100:0,pre=s?4.18:2.1,latent=s?22.6:3.34;
-   const T=q<pre?transition-(pre-q)/(s?0.0418:0.021):q>pre+latent?transition+(q-pre-latent)/(s?0.020:0.0418):transition;
-   return {"Heat (kJ)":q,"Temperature (°C)":T,"Converted (%)":Math.min(100,Math.max(0,100*(q-pre)/latent))};
+   // 10 g, 1 atm. Start with ice at -20 °C or liquid at 0 °C.
+   const warmIce=.42,fusion=3.34,water=4.18,boil=22.6;
+   const energy=q+(s?warmIce+fusion:0),liquid=energy-warmIce-fusion;
+   const vapour=liquid-water;
+   const T=energy<warmIce?-20+energy/.021:liquid<0?0:vapour<0?liquid/.0418:
+     vapour<boil?100:100+(vapour-boil)/.020;
+   const fraction=n=>Math.min(100,Math.max(0,100*n));
+   return {"Heat (kJ)":q,"Temperature (°C)":T,"Converted (%)":fraction(s?vapour/boil:(energy-warmIce)/fusion),"Vaporised (%)":fraction(vapour/boil)};
  });
 chem("crystal","Crystallising dish","क्रिस्टल पात्र","vessel",[select("Solute","Alum","Copper sulphate"),["Dissolved (g)",10,1,30,0.5]],
  ([s,m],get)=>{const T=thermal(get),limit=(s?14+0.32*T:5+0.42*T)*water(get)/100;

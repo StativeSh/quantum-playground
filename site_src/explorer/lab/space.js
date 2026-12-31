@@ -1,3 +1,4 @@
+import {isButton} from "./controls.js";
 import * as T from "./vendor/three.module.min.js";
 import {makeKit,release} from "./models.js";
 import {tr,action} from "./ui.js";
@@ -42,7 +43,8 @@ export function createSpace(host,tile,api){
    const leg=new T.Mesh(new T.BoxGeometry(47,110,47),new T.MeshStandardMaterial({color:"#603c2e"}));
    leg.position.set(x,-72,z);scene.add(leg);
  }
- let theta=-.16,tilt=.56,scale=1,center=V(0,15,0);
+ let theta=-.16,tilt=.56,scale=1,center=V(0,15,0),opticalAngle=false;
+ let priorMode;
  let changing=true,active=true,animations=[],frame=0,last=-100;
  let drag=null,previousLinks,wood=true;
  const ray=new T.Raycaster(),ground=new T.Plane(V(0,1,0),0);
@@ -84,19 +86,17 @@ export function createSpace(host,tile,api){
    if(!active)return;
    if(changing||now-last>=40){
      if(!reduced.matches)animations.forEach(fn=>fn(now/1000));
-     renderer.render(scene,camera);changing=false;last=now;
+     api.paintLens(renderer,camera,scene);renderer.render(scene,camera);changing=false;last=now;
    }
    if(animations.length&&!reduced.matches)frame=requestAnimationFrame(paint);
  }
  function reset(){
-   theta=-.16;tilt=.56;center.set(0,15,0);scale=1;aim();
+   theta=opticalAngle?-.47:-.16;tilt=opticalAngle?.93:.56;center.set(0,15,0);scale=1;aim();
  }
- function lead(u,v,i,flow,moving,ac){
+ function lead(u,v,i,flow,moving,ac,[c1,c2]){
    if(!pins.has(u)||!pins.has(v))return;
    const a=pins.get(u),b=pins.get(v),p=a.point,q=b.point;
-   const z=Math.abs(p.z-q.z)<50;
-   const dx=p.x<q.x?1:-1,dz=p.z<q.z?1:-1;
-   const curve=new T.CubicBezierCurve3(p,p.clone().add(V(z?dx*29:a.side*70,39,z?-40:dz*55)),q.clone().add(V(z?-dx*29:b.side*70,38,z?-40:-dz*55)),q);
+   const curve=new T.CubicBezierCurve3(p,V(c1.x-400,p.y+27,c1.y-300),V(c2.x-400,q.y+27,c2.y-300),q);
    const color=a.negative&&b.negative?"#27384a":"#d83129";
    const wire=new T.Mesh(new T.TubeGeometry(curve,36,3.2,9),new T.MeshStandardMaterial({color,roughness:.42}));
    wire.userData.wire=i;wire.castShadow=true;links.add(wire);
@@ -114,16 +114,46 @@ export function createSpace(host,tile,api){
       dots.instanceMatrix.needsUpdate=true;
    });
  }
- function rays(lines,axis){
+ function rays(lines,o){
+   const axis=o?.axis;
+   const point=(x,y)=>axis?V(x-400,58+axis-y,axis-300):V(x-400,45,y-300);
    for(const l of lines){
-      const point=(x,y)=>axis?V(x-400,58+axis.y-y,axis.y-300):V(x-400,44,y-300);
-      const geometry=new T.BufferGeometry().setFromPoints([point(l.x,l.y),point(l.X,l.Y)]);
-      const material=l.virtual?new T.LineDashedMaterial({color:l.color,dashSize:8,gapSize:6}):new T.LineBasicMaterial({color:l.color});
-      const ray=new T.Line(geometry,material);ray.computeLineDistances();links.add(ray);
+      const from=point(l.x,l.y),to=point(l.X,l.Y);
+      if(from.distanceTo(to)<1e-5)continue;
+      if(l.virtual||l.back){
+         const geometry=new T.BufferGeometry().setFromPoints([from,to]);
+         const material=new T.LineDashedMaterial({color:l.color,dashSize:8,gapSize:5,depthTest:!l.back});
+         const dash=new T.Line(geometry,material);dash.computeLineDistances();dash.renderOrder=l.back?3:0;links.add(dash);
+      }else{
+         const beam=new T.LineCurve3(from,to);
+         const tube=new T.Mesh(new T.TubeGeometry(beam,1,1.18,7),new T.MeshBasicMaterial({color:l.color}));
+         links.add(tube);
+      }
+      if(!l.virtual&&from.distanceTo(to)>65){
+        const head=new T.Mesh(new T.ConeGeometry(4,12,10),new T.MeshBasicMaterial({color:l.color}));
+        head.quaternion.setFromUnitVectors(V(0,1,0),to.clone().sub(from).normalize());
+        head.position.copy(from).lerp(to,l.back?.42:.35);links.add(head);
+      }
+   }
+   if(lines.length&&o?.p){
+     for(const [p,angle] of [[o.p,o.i],[o.q,o.normal]]){
+       const dir=V(Math.cos(angle)*75,0,Math.sin(angle)*75);
+       const centre=point(p.x,p.y);
+       const vertices=new T.BufferGeometry().setFromPoints([centre.clone().sub(dir),centre.clone().add(dir)]);
+       const normal=new T.Line(vertices,new T.LineDashedMaterial({color:"#38556a",dashSize:4,gapSize:3}));
+       normal.computeLineDistances();links.add(normal);
+     }
    }
  }
  let linkAnimations=[];
- function refresh(state,result,selected,pending,lit,newScale,current){
+ function refresh(state,result,selected,pending,lit,newScale,current,routes){
+   const o=result.optics;
+   opticalAngle=["train","diffraction","liquid"].includes(o?.kind);
+   if(priorMode!==opticalAngle){
+     theta=opticalAngle?-.47:-.16;tilt=opticalAngle?.93:.56;
+     center.set(0,15,0);
+     priorMode=opticalAngle;aim();
+   }
    const showWood=host.parentElement.classList.contains("wood");
    if(wood!==showWood){
       surface.material.map=showWood?tex:null;
@@ -139,18 +169,21 @@ export function createSpace(host,tile,api){
    for(const a of state.parts){
       const data=face[a.id]||{};
       const ports=api.pins(a),keys=ports.map(p=>p.id);
-      const stamp=JSON.stringify([a.type,a.p,a.rotation,data,a.id===selected,keys.includes(pending),keys.filter(p=>lit.includes(p))]);
+      const parked=o?.secondary===a&&a.parked||a.type==="screen"&&o?.returning;
+      const extra=o?.primary===a?o.polygon:a.type==="screen"?[o?.color,o?.width,a.x<o?.primary?.x]:a.type==="bench"?[o?.kind,a.x]:null;
+      const stamp=JSON.stringify([a.type,a.p,a.off,a.positiveLeft,a.rotation,data,extra,parked,a.id===selected,keys.includes(pending),keys.filter(p=>lit.includes(p))]);
       let model=models.get(a.id);
       if(model?.stamp!==stamp){
          if(model){model.label.remove();release(model.group)}
-         const group=kit.build(a,data,api.pins({...a,rotation:0}),a.id===selected,pending,lit);
+         const group=kit.build(a,data,api.pins({...a,rotation:0}),a.id===selected,pending,lit,o);
          scene.add(group);
-         const label=action(labels,nameOf(a.type),()=>api.select(a.id),"spaceName");
+         const label=action(labels,nameOf(a.type)+(parked?tr(" · out"," · बाहर"):""),()=>api.select(a.id),"spaceName");
+         group.userData.parked=parked;
          if(a.id===selected)label.classList.add("active");
          label.dataset.focus=a.id;
          model={group,label,stamp};models.set(a.id,model);
       }
-      model.group.position.set(a.x-400,0,a.y-300);
+      model.group.position.set(a.x-400,0,(parked?Math.min(505,a.y+215):a.y)-300);
       for(const pin of ports){
         fresh.add(pin.id);
         const el=pins.get(pin.id)?.el||action(labels,pin.name,()=>api.connect(pin.id),"spacePin");
@@ -161,14 +194,14 @@ export function createSpace(host,tile,api){
       }
    }
    for(const [id,p] of pins)if(!fresh.has(id)){p.el.remove();pins.delete(id)}
-   const ac=state.parts.some(p=>p.type==="ac");
+   const ac=state.parts.some(p=>p.type==="ac"&&!p.off);
    const flowing=current&&!result.warnings.some(w=>w.includes("Short circuit"));
-   const changed=JSON.stringify([state.wires,[...pins.values()].map(p=>p.point),result.lines,result.flow,ac,flowing]);
+   const changed=JSON.stringify([state.wires,[...pins.values()].map(p=>p.point),result.lines,result.flow,ac,flowing,routes,o?.axis,o?.kind]);
    if(changed!==previousLinks){
-     for(const child of [...links.children]){if(child.isInstancedMesh)child.dispose();release(child)}
+     for(const child of [...links.children]){release(child)}
      animations=[];
-     state.wires.forEach(([u,v],i)=>lead(u,v,i,result.flow[i]||0,flowing,ac));
-     rays(result.lines,state.parts.find(p=>["convex","concave","cm","vm"].includes(p.type)));
+     state.wires.forEach(([u,v],i)=>lead(u,v,i,result.flow[i]||0,flowing,ac,routes[i]));
+     rays(result.lines,o);
      previousLinks=changed;linkAnimations=animations;
    }
    animations=[...linkAnimations];
@@ -201,12 +234,13 @@ export function createSpace(host,tile,api){
     if(drag)return;
     const point=cast(e);
     if(!point)return;
-    const target=e.button||e.shiftKey?{}:hit();
+    const hitTarget=hit(),target=e.button||e.shiftKey&&!hitTarget.control?{}:hitTarget;
     if(target.pin)return api.connect(target.pin);
     if(target.wire!=null)return api.disconnect(target.wire);
     if(target.id!=null)api.select(target.id);
     const start=api.selected();
-    if(target.control==="toggle"||target.control==="cycle")return api.switch(start);
+    if(models.get(target.id)?.group.userData.parked)return;
+    if(isButton(target.control))return api.operate(start,target.control,e.shiftKey);
     drag={...target,point,x:e.clientX,y:e.clientY,theta,tilt,start:start?structuredClone(start):null,center:center.clone(),pan:e.shiftKey||e.button===2};
     canvas.setPointerCapture(e.pointerId);
  };
@@ -215,7 +249,7 @@ export function createSpace(host,tile,api){
    const point=cast(e);
    if(!point)return;
    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-   if(!drag.moved&&Math.hypot(dx,dy)<3)return;
+   if(!drag.moved&&Math.hypot(dx,dy)<(drag.control?1:3))return;
    if(drag.id==null){
      if(drag.pan){
        center.add(drag.point.clone().sub(point));
@@ -231,10 +265,11 @@ export function createSpace(host,tile,api){
      if(drag.control){
        const angle=drag.start.rotation*Math.PI/180;
        const shift=(point.x-drag.point.x)*Math.cos(angle)+(point.z-drag.point.z)*Math.sin(angle);
-       api.adjust(a,drag.start.p[0]+(drag.control==="knob"?-dy/6:shift*(a.type==="rheo"?1.25:1)));
+       api.adjust(a,drag.control,drag.start.p[0],shift,dy,e.shiftKey);
      }else{
        a.x=clamp(Math.round(drag.start.x+point.x-drag.point.x),65,735);
        a.y=clamp(Math.round(drag.start.y+point.z-drag.point.z),64,535);
+       if(!e.altKey)api.snap(a);
      }
      api.update();
    }
@@ -255,7 +290,7 @@ export function createSpace(host,tile,api){
  canvas.onwheel=e=>{if(!e.ctrlKey){e.preventDefault();api.scale(scale+Math.sign(-e.deltaY)*.1)}};
  canvas.addEventListener("webglcontextlost",api.lost);
  resize();
- return {refresh,reset,zoom(v){scale=v;aim()},
+ return {refresh,reset,redraw:invalidate,zoom(v){scale=v;aim()},
    dispose(){
     active=false;cancelAnimationFrame(frame);observer.disconnect();
     canvas.removeEventListener("webglcontextlost",api.lost);

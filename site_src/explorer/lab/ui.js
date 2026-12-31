@@ -87,10 +87,11 @@ export function surface(){
      const u=x*pi/w;
      const curve=y+3*Math.sin(u*2+board)+6*Math.sin(u+y*.014)+2*Math.cos(4*u+y*.012);
      const grain=2*Math.sin(curve*1.36)+3*Math.sin(curve*.29)+1.5*Math.sin(curve*2.2);
-     const seam=y%160===0?-21:y%160===1?6:0;
-     const value=grain+seam+stripe[(Math.round(curve)+h)%h]*10+8*(rand()-0.5)-board%2*3;
+     const seam=y%160===0?-42:y%160===1?16:y%160===159?-8:0;
+     const ring=3.5*Math.sin(curve*.12+1.4*Math.sin(u*3+board*2))+1.75*Math.cos(6*u+curve*.09);
+     const value=grain+ring+seam+stripe[(Math.round(curve)+h)%h]*12+9*(rand()-0.5)-[1,7,0,4][board];
      const i=(y*w+x)*4;
-     image.data.set([234+value*.65,204+value,165+value,255],i);
+     image.data.set([230+value*.69,194+value,148+value,255],i);
    }
  }
  ctx.putImageData(image,0,0);

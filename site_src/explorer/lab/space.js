@@ -1,0 +1,265 @@
+import * as T from "./vendor/three.module.min.js";
+import {makeKit,release} from "./models.js";
+import {tr,action} from "./ui.js";
+import {nameOf} from "./locale.js";
+import {measured} from "./instruments.js";
+
+const V=(...args)=>new T.Vector3(...args);
+const clamp=(v,min,max)=>Math.max(min,Math.min(v,max));
+const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+
+// Coordinates on the simulation stay in a horizontal x-z plane. All edits
+// are sent back through the same commands as the SVG workbench.
+export function createSpace(host,tile,api){
+ const canvas=document.createElement("canvas");
+ const gl=canvas.getContext("webgl2",{alpha:false,antialias:true});
+ if(!gl)throw new Error("WebGL 2 unavailable");
+ const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true});
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.65));
+ renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=T.PCFSoftShadowMap;
+ canvas.setAttribute("aria-label",tr("3D workbench. Drag the surface to orbit.","त्रिआयामी मेज़। घुमाने के लिए सतह खींचें।"));
+ const labels=document.createElement("div");labels.className="spaceLabels";
+ host.replaceChildren(canvas,labels);
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,5,4500);
+ const kit=makeKit(),models=new Map(),pins=new Map(),links=new T.Group();
+ const sky=new T.HemisphereLight(0xfffbf4,0xb0a79f,1.9);
+ const sun=new T.DirectionalLight(0xfff7e8,2.25);sun.position.set(-370,850,-410);
+ sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+ Object.assign(sun.shadow.camera,{left:-600,right:600,top:590,bottom:-530,near:80,far:1900});
+ sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.00035;sun.shadow.normalBias=.9;
+ const warm=new T.DirectionalLight(0xdceaff,.7);warm.position.set(200,40,420);
+ scene.background=new T.Color("#adc7ce");
+ scene.add(sky,sun,warm,links);
+ const tex=new T.CanvasTexture(tile);
+ tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=8;
+ const surface=new T.Mesh(new T.BoxGeometry(866,26,666),new T.MeshStandardMaterial({color:"#eeeeee",map:tex,roughness:.83}));
+ surface.position.y=-13;surface.receiveShadow=true;scene.add(surface);
+ const skirt=new T.Mesh(new T.BoxGeometry(848,48,649),new T.MeshStandardMaterial({color:"#663a1f"}));
+ skirt.position.y=-46;scene.add(skirt);
+ const floor=new T.Mesh(new T.PlaneGeometry(4000,4000),new T.MeshStandardMaterial({color:"#bacaca"}));
+ floor.rotation.x=-Math.PI/2;floor.position.y=-120;floor.receiveShadow=true;scene.add(floor);
+ for(const x of [-380,380])for(const z of [-270,270]){
+   const leg=new T.Mesh(new T.BoxGeometry(47,110,47),new T.MeshStandardMaterial({color:"#603c2e"}));
+   leg.position.set(x,-72,z);scene.add(leg);
+ }
+ let theta=-.16,tilt=.56,scale=1,center=V(0,15,0);
+ let changing=true,active=true,animations=[],frame=0,last=-100;
+ let drag=null,previousLinks,wood=true;
+ const ray=new T.Raycaster(),ground=new T.Plane(V(0,1,0),0);
+ function project(pos,el){
+    const point=pos.clone().project(camera);
+    el.style.left=((point.x+1)*50)+"%";el.style.top=((1-point.y)*50)+"%";
+    el.hidden=Math.abs(point.x)>1||Math.abs(point.y)>1||Math.abs(point.z)>1;
+    el.style.zIndex=String(1+Math.floor((1-point.z)*100));
+ }
+ function placeLabels(){
+    for(const {group,label} of models.values()){
+       const off=V(Math.sin(theta)*51,3,Math.cos(theta)*51);
+       project(group.position.clone().add(off),label);
+    }
+    for(const {point,el} of pins.values())project(point,el);
+ }
+ function aim(){
+   const ratio=camera.aspect;
+   const spanX=800*Math.abs(Math.cos(theta))+560*Math.abs(Math.sin(theta));
+   const spanZ=560*Math.abs(Math.cos(theta))+800*Math.abs(Math.sin(theta));
+   const spanY=spanZ*Math.cos(tilt)+100*Math.sin(tilt);
+   const distance=Math.max(750,Math.max(spanX/ratio,spanY)*.5/Math.tan(camera.fov*Math.PI/360)+spanZ*Math.sin(tilt)*.21);
+   camera.position.copy(V(Math.sin(theta)*Math.sin(tilt),Math.cos(tilt),Math.cos(theta)*Math.sin(tilt))).multiplyScalar(distance).add(center);
+   camera.zoom=scale;camera.far=Math.max(4500,distance+1000);camera.lookAt(center);
+   camera.updateProjectionMatrix();camera.updateMatrixWorld();
+   placeLabels();invalidate();
+ }
+ function resize(){
+    const w=host.clientWidth,h=host.clientHeight;
+    if(!w||!h)return;
+    renderer.setSize(w,h,false);camera.aspect=w/h;aim();
+ }
+ const observer=new ResizeObserver(resize);observer.observe(host);
+ function invalidate(){
+    changing=true;if(!frame&&active)frame=requestAnimationFrame(paint);
+ }
+ function paint(now){
+   frame=0;
+   if(!active)return;
+   if(changing||now-last>=40){
+     if(!reduced.matches)animations.forEach(fn=>fn(now/1000));
+     renderer.render(scene,camera);changing=false;last=now;
+   }
+   if(animations.length&&!reduced.matches)frame=requestAnimationFrame(paint);
+ }
+ function reset(){
+   theta=-.16;tilt=.56;center.set(0,15,0);scale=1;aim();
+ }
+ function lead(u,v,i,flow,moving,ac){
+   if(!pins.has(u)||!pins.has(v))return;
+   const a=pins.get(u),b=pins.get(v),p=a.point,q=b.point;
+   const z=Math.abs(p.z-q.z)<50;
+   const dx=p.x<q.x?1:-1,dz=p.z<q.z?1:-1;
+   const curve=new T.CubicBezierCurve3(p,p.clone().add(V(z?dx*29:a.side*70,39,z?-40:dz*55)),q.clone().add(V(z?-dx*29:b.side*70,38,z?-40:-dz*55)),q);
+   const color=a.negative&&b.negative?"#27384a":"#d83129";
+   const wire=new T.Mesh(new T.TubeGeometry(curve,36,3.2,9),new T.MeshStandardMaterial({color,roughness:.42}));
+   wire.userData.wire=i;wire.castShadow=true;links.add(wire);
+   if(!moving||Math.abs(flow)<1e-7||reduced.matches)return;
+   const count=Math.max(2,Math.round(curve.getLength()/39));
+   const dots=new T.InstancedMesh(new T.SphereGeometry(3.9,7,6),new T.MeshBasicMaterial({color:"#fff4b7"}),count);
+   dots.frustumCulled=false;dots.userData.wire=i;links.add(dots);
+   const matrix=new T.Matrix4();
+   animations.push(time=>{
+      const t=ac?Math.sin(time*4)*.15:time*Math.sign(flow)*.21;
+      for(let k=0;k<count;k++){
+         const point=curve.getPointAt(T.MathUtils.euclideanModulo(t+k/count,1));
+         dots.setMatrixAt(k,matrix.makeTranslation(point.x,point.y,point.z));
+      }
+      dots.instanceMatrix.needsUpdate=true;
+   });
+ }
+ function rays(lines,axis){
+   for(const l of lines){
+      const point=(x,y)=>axis?V(x-400,58+axis.y-y,axis.y-300):V(x-400,44,y-300);
+      const geometry=new T.BufferGeometry().setFromPoints([point(l.x,l.y),point(l.X,l.Y)]);
+      const material=l.virtual?new T.LineDashedMaterial({color:l.color,dashSize:8,gapSize:6}):new T.LineBasicMaterial({color:l.color});
+      const ray=new T.Line(geometry,material);ray.computeLineDistances();links.add(ray);
+   }
+ }
+ let linkAnimations=[];
+ function refresh(state,result,selected,pending,lit,newScale,current){
+   const showWood=host.parentElement.classList.contains("wood");
+   if(wood!==showWood){
+      surface.material.map=showWood?tex:null;
+      surface.material.color.set(showWood?"#eeeeee":"#dae7ed");
+      surface.material.needsUpdate=true;wood=showWood;
+   }
+   const face=measured(state,result.out);
+   const existing=new Set(state.parts.map(a=>a.id));
+   for(const [id,model] of models)if(!existing.has(id)){
+     model.label.remove();release(model.group);models.delete(id);
+   }
+   const fresh=new Set();
+   for(const a of state.parts){
+      const data=face[a.id]||{};
+      const ports=api.pins(a),keys=ports.map(p=>p.id);
+      const stamp=JSON.stringify([a.type,a.p,a.rotation,data,a.id===selected,keys.includes(pending),keys.filter(p=>lit.includes(p))]);
+      let model=models.get(a.id);
+      if(model?.stamp!==stamp){
+         if(model){model.label.remove();release(model.group)}
+         const group=kit.build(a,data,api.pins({...a,rotation:0}),a.id===selected,pending,lit);
+         scene.add(group);
+         const label=action(labels,nameOf(a.type),()=>api.select(a.id),"spaceName");
+         if(a.id===selected)label.classList.add("active");
+         label.dataset.focus=a.id;
+         model={group,label,stamp};models.set(a.id,model);
+      }
+      model.group.position.set(a.x-400,0,a.y-300);
+      for(const pin of ports){
+        fresh.add(pin.id);
+        const el=pins.get(pin.id)?.el||action(labels,pin.name,()=>api.connect(pin.id),"spacePin");
+        el.dataset.port=pin.id;el.textContent=pin.name;
+        el.setAttribute("aria-label",nameOf(a.type)+" "+(a.id+1)+" · "+pin.name);
+        el.classList.toggle("neg",pin.name.includes("−"));el.classList.toggle("pending",pin.id===pending);el.classList.toggle("lit",lit.includes(pin.id));
+        pins.set(pin.id,{el,point:V(pin.x-400,model.group.userData.pinHeight,pin.y-300),negative:pin.name.includes("−"),side:pin.side});
+      }
+   }
+   for(const [id,p] of pins)if(!fresh.has(id)){p.el.remove();pins.delete(id)}
+   const ac=state.parts.some(p=>p.type==="ac");
+   const flowing=current&&!result.warnings.some(w=>w.includes("Short circuit"));
+   const changed=JSON.stringify([state.wires,[...pins.values()].map(p=>p.point),result.lines,result.flow,ac,flowing]);
+   if(changed!==previousLinks){
+     for(const child of [...links.children]){if(child.isInstancedMesh)child.dispose();release(child)}
+     animations=[];
+     state.wires.forEach(([u,v],i)=>lead(u,v,i,result.flow[i]||0,flowing,ac));
+     rays(result.lines,state.parts.find(p=>["convex","concave","cm","vm"].includes(p.type)));
+     previousLinks=changed;linkAnimations=animations;
+   }
+   animations=[...linkAnimations];
+   for(const {group} of models.values()){
+     const swing=group.userData.swing;
+     if(swing)animations.push(time=>swing.arm.rotation.z=swing.angle*Math.cos(2*Math.PI*time/swing.period));
+   }
+   scale=newScale;
+   renderer.shadowMap.needsUpdate=true;
+   placeLabels();invalidate();
+ }
+ function cast(e){
+    const r=canvas.getBoundingClientRect();
+    ray.setFromCamera({x:2*(e.clientX-r.left)/r.width-1,y:1-2*(e.clientY-r.top)/r.height},camera);
+    return ray.ray.intersectPlane(ground,V(0,0,0));
+ }
+ function hit(){
+    const targets=[...models.values()].map(item=>item.group);
+    for(const {object} of ray.intersectObjects([...targets,links],true)){
+      if(object.userData.wire!=null||object.userData.pin)return object.userData;
+      const control=object.userData.control;
+      let obj=object;
+      while(obj&&obj.userData.id==null)obj=obj.parent;
+      if(obj)return {id:obj.userData.id,control};
+    }
+    return {};
+ }
+ canvas.oncontextmenu=e=>e.preventDefault();
+ canvas.onpointerdown=e=>{
+    if(drag)return;
+    const point=cast(e);
+    if(!point)return;
+    const target=e.button||e.shiftKey?{}:hit();
+    if(target.pin)return api.connect(target.pin);
+    if(target.wire!=null)return api.disconnect(target.wire);
+    if(target.id!=null)api.select(target.id);
+    const start=api.selected();
+    if(target.control==="toggle"||target.control==="cycle")return api.switch(start);
+    drag={...target,point,x:e.clientX,y:e.clientY,theta,tilt,start:start?structuredClone(start):null,center:center.clone(),pan:e.shiftKey||e.button===2};
+    canvas.setPointerCapture(e.pointerId);
+ };
+ canvas.onpointermove=e=>{
+   if(!drag)return;
+   const point=cast(e);
+   if(!point)return;
+   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+   if(!drag.moved&&Math.hypot(dx,dy)<3)return;
+   if(drag.id==null){
+     if(drag.pan){
+       center.add(drag.point.clone().sub(point));
+       center.x=clamp(center.x,-480,480);center.z=clamp(center.z,-350,350);
+     }else{
+       theta=drag.theta-dx*.008;tilt=clamp(drag.tilt-dy*.006,.08,1.28);
+     }
+     aim();
+   }else{
+     if(!drag.moved)api.checkpoint();
+     const a=api.selected();
+     if(!a||a.id!==drag.id){drag=null;return}
+     if(drag.control){
+       const angle=drag.start.rotation*Math.PI/180;
+       const shift=(point.x-drag.point.x)*Math.cos(angle)+(point.z-drag.point.z)*Math.sin(angle);
+       api.adjust(a,drag.start.p[0]+(drag.control==="knob"?-dy/6:shift*(a.type==="rheo"?1.25:1)));
+     }else{
+       a.x=clamp(Math.round(drag.start.x+point.x-drag.point.x),65,735);
+       a.y=clamp(Math.round(drag.start.y+point.z-drag.point.z),64,535);
+     }
+     api.update();
+   }
+   drag.moved=true;
+ };
+ canvas.onpointerup=canvas.onpointercancel=()=>{
+   if(!drag)return;
+   if(!drag.moved&&drag.id==null)api.select(null);
+   if(drag.id!=null)api.render();
+   drag=null;
+ };
+ canvas.ondragover=e=>e.preventDefault();
+ canvas.ondrop=e=>{
+   e.preventDefault();
+   const p=cast(e);
+   if(p)api.add(e.dataTransfer.getData("text/plain"),{x:clamp(Math.round(p.x+400),65,735),y:clamp(Math.round(p.z+300),64,535)});
+ };
+ canvas.onwheel=e=>{if(!e.ctrlKey){e.preventDefault();api.scale(scale+Math.sign(-e.deltaY)*.1)}};
+ canvas.addEventListener("webglcontextlost",api.lost);
+ resize();
+ return {refresh,reset,zoom(v){scale=v;aim()},
+   dispose(){
+    active=false;cancelAnimationFrame(frame);observer.disconnect();
+    canvas.removeEventListener("webglcontextlost",api.lost);
+    release(scene);kit.dispose();renderer.dispose();renderer.forceContextLoss();host.replaceChildren();
+   }
+ };
+}

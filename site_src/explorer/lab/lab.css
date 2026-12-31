@@ -844,3 +844,17 @@ body.maximised #stage{flex:1}
 #roomCode,#offer,#answer{font:12px/1.45 var(--font-mono);word-break:break-all}
 #roomCode{letter-spacing:1px;font-size:18px;height:54px}
 
+
+#space{z-index:0;isolation:isolate}
+#space canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+#space canvas:active{cursor:grabbing}
+.spaceLabels{pointer-events:none;position:absolute;inset:0}
+.spaceLabels button{pointer-events:auto;position:absolute;transform:translate(-50%,-50%);touch-action:none;white-space:nowrap;box-shadow:0 2px 4px #19233230;line-height:1.1}
+.spaceName{color:#243341;padding:4px 7px;border-radius:5px;background:#fffef4ef;letter-spacing:-.2px;border-color:#fff9ed;font-size:clamp(10px, .82vw, 14px)}
+.spaceName.active{background:#026c62;color:white}
+.spacePin{padding:0;width:20px;height:20px;border:1.6px solid #fff;color:#fff;background:#c9382a;border-radius:50%;font-size:11px}
+.spacePin.neg{background:#1b293a}
+.spacePin.pending,.spacePin:hover{color:#fff;background:#009c8b;border-color:#fff}
+.spacePin.lit{box-shadow:0 0 0 5px #039d8baa}
+@media(max-width:680px){.spaceName{font-size:9px;padding:3px}.spacePin{width:17px;height:17px;font-size:10px}}
+

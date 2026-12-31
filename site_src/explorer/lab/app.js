@@ -130,7 +130,39 @@ function scale(v) {
 }
 $("plus").onclick = () => scale(zoom + 0.25);
 $("minus").onclick = () => scale(zoom - 0.25);
-$("fit").onclick = () => scale(1);
+$("fit").onclick = () => {scale(1);view?.reset()};
+function backToPlan(){
+  view?.dispose();view=null;
+  $("space").hidden=true;$("viewport").hidden=false;$("dimension").textContent="3D";
+  $("dimension").setAttribute("aria-pressed","false");
+  update();
+}
+$("dimension").onclick=async()=>{
+ if(view){backToPlan();return}
+ const b=$("dimension");b.disabled=true;b.textContent="…";
+ try{
+   const module=await import("./space.js");
+   $("space").hidden=false;$("viewport").hidden=true;
+   view=module.createSpace($("space"),tile,{
+    pins,scale,checkpoint,update,add,render,connect,selected:current,
+    select:id=>{selected=id;pending=null;panel(id==null?"guide":"inspector");render()},
+    disconnect:i=>{checkpoint();state.wires.splice(i,1);render()},
+    switch:a=>{checkpoint();a.p[0]=(a.p[0]+1)%(gear[a.type].settings[0][3]+1);render()},
+    adjust:(a,value)=>{
+      const [,,min,max,step]=gear[a.type].settings[0];
+      a.p[0]=Math.min(max,Math.max(min,+(Math.round(value/step)*step).toFixed(5)));
+      inspect();
+    },
+    lost:()=>{backToPlan();notify(tr("3D context lost. Your bench is safe in 2D.","3D बंद हुआ। आपकी मेज़ 2D में सुरक्षित है।"))}
+   });
+   b.textContent="2D";b.setAttribute("aria-pressed","true");view.zoom(zoom);update();
+   notify(tr("Drag the table to orbit. Shift-drag to pan. Tap the zoom percentage to reset.","घुमाने के लिए मेज़ खींचें। खिसकाने के लिए Shift दबाएं। दृश्य रीसेट करने के लिए प्रतिशत छुएं।"));
+ }catch(e){
+   console.warn("3D view unavailable",e);
+   backToPlan();
+   notify(tr("3D needs WebGL 2. Your work remains available in 2D.","3D के लिए WebGL 2 आवश्यक है। 2D में काम जारी रखें।"));
+ }finally{b.disabled=false}
+};
 
 const groups = [...new Set(Object.values(gear).map((g) => g.group))];
 $("category").innerHTML = ["All equipment", "For this experiment", ...groups]
@@ -543,7 +575,7 @@ function update() {
     $("category").title = "Choose For this experiment to filter equipment";
   $("tip").textContent = pending
     ? tr("Choose another terminal to connect","दूसरा सिरा चुनें")
-    : (exam&&warning?tr("Check your setup before recording.","माप से पहले संयोजन जाँचें।"):advice(warning)) || tr("Drag to move · Select terminals to wire · Tap a part for controls","खिसकाएं · सिरे जोड़ें · नियंत्रण के लिए उपकरण चुनें");
+    : (exam&&warning?tr("Check your setup before recording.","माप से पहले संयोजन जाँचें।"):advice(warning)) || (view?tr("Drag the table to orbit · Select terminals to wire","घुमाने के लिए मेज़ खींचें · तार के लिए सिरे चुनें"):tr("Drag to move · Select terminals to wire · Tap a part for controls","खिसकाएं · सिरे जोड़ें · नियंत्रण के लिए उपकरण चुनें"));
   if (current() && !warning && !pending && innerWidth <= 860)
     $("tip").textContent = label(current()) + " · Edit settings below Equipment";
   $("tip").className = warning && !pending ? "warn" : "";

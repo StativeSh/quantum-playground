@@ -787,3 +787,60 @@ body.maximised #stage{flex:1}
 #content .diagram .partName{fill:var(--fg)}
 #content .diagram .swing{animation:none}
 
+
+/* Timed practice */
+#session strong{font:700 16px var(--font-mono);font-variant-numeric:tabular-nums}
+#session .urgent{color:#af2e21;background:#fff0ee;padding:2px 5px;border-radius:6px}
+#session>span{flex:1}
+#session button{margin:0}
+.examView p,.examView li{line-height:1.6;font-size:14px}
+.examView .row>label{flex:1}
+.criteria{padding:0 20px}
+.criteria li{margin-bottom:9px}
+#content .examRow{width:100%;justify-content:space-between;text-align:left;gap:15px;padding:14px 16px}
+.examRow span:last-child{white-space:nowrap}
+.examRow small{color:var(--accent)}
+.examView .score{padding:15px 20px;border-radius:10px;background:var(--tint);color:var(--accent)}
+.score strong{font-size:28px}
+.examView fieldset{border:1px solid var(--grid);border-radius:12px;margin:0 0 15px;padding:12px}
+.examView label:has(input[type=radio]){display:flex;align-items:flex-start;gap:10px;cursor:pointer;margin:0;padding:10px}
+.examView fieldset label:hover{background:var(--tint);border-radius:8px}
+.examView input[type=radio]{width:auto;flex:0 0 auto;accent-color:var(--accent)}
+.examView #content .row h3{flex:1}
+#guide h3{margin-top:16px}
+@media(max-width:620px){#session span{display:none}#session{gap:4px;padding:8px}#session button{padding:8px 7px}#session strong{font-size:14px}}
+
+
+#tutor p{margin:10px 0}
+#tutor .hint{font-size:12px}
+#conversation{max-height:40vh;overflow:auto;scrollbar-width:thin}
+#conversation p{text-align:left;white-space:pre-line;padding:11px 13px;border-radius:14px;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+#conversation .question{background:var(--tint);color:var(--accent);margin-left:15px;border-bottom-right-radius:2px}
+#conversation .reply{background:var(--surface);border-bottom-left-radius:2px}
+#ask #question{height:auto;resize:vertical;font-family:inherit}
+#suggestions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+#suggestions button{padding:6px 8px;font-size:12px}
+
+
+/* Assignment and review */
+.classView .choices{display:grid;gap:10px}
+#content .choices button,#content .classRow{flex-direction:column;align-items:flex-start;padding:16px 18px;font-size:15px;text-align:left;white-space:normal;line-height:1.45;overflow-wrap:anywhere}
+.choices button span,.classRow span{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.classView p{white-space:pre-wrap;line-height:1.6;overflow-wrap:anywhere;margin:12px 0}
+.classView p:empty{display:none}
+.classView .instructions{background:var(--surface);padding:12px;border-radius:10px}
+.classView .error{color:#be4428}
+.classView .success{color:var(--accent)}
+#session span,#heading{overflow-wrap:anywhere}
+#session span{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#modal label input[type=file]{white-space:normal;padding:10px;border:2px dashed var(--grid)}
+
+
+#session:has(#leaveRoom) span{display:block;font-size:12px}
+#session:has(#leaveRoom) button{white-space:nowrap}
+#items button:disabled,#shelf[inert] button,#guide[inert] button{opacity:.65}
+#shelf[inert],#guide[inert],#inspector[inert]{user-select:none}
+#bench[inert],#space[inert]{pointer-events:none}
+#roomCode,#offer,#answer{font:12px/1.45 var(--font-mono);word-break:break-all}
+#roomCode{letter-spacing:1px;font-size:18px;height:54px}
+

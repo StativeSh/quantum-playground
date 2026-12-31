@@ -54,6 +54,14 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
  $("diagram").append(diagram);
  $("notes").value=state.notes;
  $("notes").oninput=e=>{state.notes=e.target.value;change()};
+ if(exam)action($("chart"),tr("Use this graph in my record","अभिलेख के लिए ग्राफ़ चुनें"),e=>{
+   const x=$("x").value,y=$("y").value;
+   if(x===y||new Set(rows.filter(r=>Number.isFinite(r[x])&&Number.isFinite(r[y])).map(r=>r[x])).size<2){
+     e.currentTarget.textContent=tr("Select two axes with at least two distinct x values.","दो अक्ष और कम से कम दो अलग x मान चुनें।");return;
+   }
+   state.axes=[x,y,$("linear").checked];
+   e.currentTarget.textContent=tr("✓ Graph saved","✓ ग्राफ़ सहेजा गया");change();
+ }).id="useGraph";
  const actions=$("reportActions");
  const referenceText=tr("Percentage error = |measured − accepted| / |accepted| × 100","प्रतिशत त्रुटि = |मापित − मान्य| / |मान्य| × 100");
  function compare(measured,reference){
@@ -63,7 +71,7 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
  function setInfo(g,i){
    const groupRows=sampleRows(state,g),cols=columns(groupRows);
    const x=$("x").value,y=$("y").value;
-   const analysis=cols.length>=2?analyse(groupRows,x,y,l,$("linear").checked):null;
+   const analysis=cols.length>=2?analyse(groupRows,x,y,exam?null:l,$("linear").checked):null;
    const values=state.comparison?.[g]||[analysis?.value,analysis?.reference];
    const error=compare(...values);
    const summary=analysis?.details.join(" · ")||"";

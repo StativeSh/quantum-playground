@@ -1,3 +1,7 @@
+import {setupPairing} from "./peers.js";
+import {setupClass} from "./classroom.js";
+import {createTutor} from "./tutor.js";
+import {setupExam} from "./exam.js";
 import {notebook} from "./notebook.js";
 import {tr,read,write,modal,show,notify,content,initUI,panel,surface,action,storageWarning,fmt} from "./ui.js";
 import {advice,titleOf,t,nameOf,translateUI} from "./locale.js";
@@ -58,13 +62,18 @@ let undo = [],
   readings,
   warning;
 const lesson = () => lessons[index];
+const refreshTutor=createTutor(()=>exam?null:{state,selected,l:guided?lesson():null,plan,result,readings,warning});
 const current = () => state.parts.find((a) => a.id === selected);
 const label = (a) => nameOf(a.type) + " " + (a.id + 1);
 let failedStorage=false;
 function persist(){
- if(exam){exam.save(state);return}
+ if(exam)return;
  if(room?.connected){room.sync(snapshot());return}
- if(!write("draft",{state,index,guided,assignment})&&!failedStorage){failedStorage=true;storageWarning()}
+ if(assignment){
+  if(!write("homework-"+assignment.id,state)&&!failedStorage){failedStorage=true;storageWarning()}
+  return;
+ }
+ if(!write("draft",{state,index,guided})&&!failedStorage){failedStorage=true;storageWarning()}
  if(guided&&!assignment)track(lesson(),state);
 }
 function snapshot() {
@@ -83,13 +92,13 @@ function restore(data) {
   render();
 }
 $("undo").onclick = () => {
-  if (undo.length) {
+  if (undo.length&&!spectator()) {
     redo.push(snapshot());
     restore(undo.pop());
   }
 };
 $("redo").onclick = () => {
-  if (redo.length) {
+  if (redo.length&&!spectator()) {
     undo.push(snapshot());
     restore(redo.pop());
   }
@@ -503,7 +512,7 @@ function magnify(a){
  content.innerHTML=dialSvg(info,fmt)+`<p>${tr("Least count","अल्पतमांक")} · ${fmt(info.step)} · ${tr("Zero error","शून्य त्रुटि")} · ${fmt(info.offset)}</p><p class="hint">${tr("The lower scale magnifies one division per tick. Switch on realistic readings in bench settings to practise calibration.","नीचे बड़ा पैमाना है। शून्य समायोजन के अभ्यास के लिए वास्तविक माप चालू करें।")}</p>`;
 }
 function instructions(){
- if(exam){exam.guide();return}
+ if(exam){exam.save(state);exam.guide();return}
  guide({l:lesson(),state,plan,warning,guided,assigned:assignment,
    add:type=>{add(type);panel("guide")},
    example:()=>{checkpoint();const sample=layout(lesson());Object.assign(state,{parts:sample.parts,wires:sample.wires});selected=pending=null;panel("guide");render()},
@@ -538,23 +547,26 @@ function update() {
   if (current() && !warning && !pending && innerWidth <= 860)
     $("tip").textContent = label(current()) + " · Edit settings below Equipment";
   $("tip").className = warning && !pending ? "warn" : "";
-  $("record").disabled = !Object.keys(readings).length || !!warning;
-  $("undo").disabled = !undo.length;
-  $("redo").disabled = !redo.length;
+  $("record").disabled = spectator() || !Object.keys(readings).length || !!warning;
+  refreshTutor();
+  $("undo").disabled = spectator()||!undo.length;
+  $("redo").disabled = spectator()||!redo.length;
 }
 function render() {
   $("section").textContent = guided ? t(lesson().subject)+" · "+t(lesson().section) : tr("Open workbench","खुली मेज़");
   $("title").textContent = guided ? titleOf(lesson()) : t("Free lab");
   $("free").classList.toggle("active", !guided);
-  $("guided").classList.toggle("active", guided);
+  $("guided").classList.toggle("active",guided&&!exam);
+  $("exam").classList.toggle("active",!!exam);
+  $("exam").setAttribute("aria-pressed",!!exam);
   $("free").setAttribute("aria-pressed", !guided);
-  $("guided").setAttribute("aria-pressed", guided);
+  $("guided").setAttribute("aria-pressed",guided&&!exam);
   inspect();
   update();
   instructions();persist();
 }
 $("record").onclick = () => {
- if(warning||exam?.expired())return;
+ if(warning||exam?.expired()||spectator())return;
  checkpoint();
  delete state.comparison;
  state.trials??=state.rows.map(()=>null);
@@ -563,18 +575,51 @@ $("record").onclick = () => {
  render();
  notify(tr("Reading added to Notebook","माप नोटबुक में जोड़ा गया")+" · "+state.rows.length);
 };
-function start(i){
- checkpoint();
- index=i;guided=true;
- state=empty();
- if(lesson().kind==="repair"){
-   state=layout(lesson());state.parts[1].p[0]=1;
-   state.wires=state.wires.map(w=>w.map(p=>p==="2a"?"2b":p==="2b"?"2a":p));
- }
- selected=pending=null;
- $("category").selectedIndex=1;$("search").value="";
- panel("guide");shelf();render();$("shelf").scrollTop=0;
+function blank(i){
+ const l=lessons[i];
+ if(l.kind!=="repair")return empty();
+ const s=layout(l);
+ s.parts[1].p[0]=1;
+ s.wires=s.wires.map(w=>w.map(p=>p==="2a"?"2b":p==="2b"?"2a":p));
+ return s;
 }
+function openWork(i,data=blank(i)){
+ $("category").selectedIndex=1;$("search").value="";
+ restore({index:i,state:data,guided:true});
+ $("shelf").scrollTop=0;
+}
+function start(i){
+ checkpoint();openWork(i);
+}
+function cleanHistory(){
+ undo=[];redo=[];drag=null;
+}
+let previous;
+const spectator=()=>!!room?.connected&&!room.driver;
+function setLocks(){
+ for(const id of ["shelf","tools","bench","space","guide","inspector","record"])$(id).inert=spectator();
+ $("language").disabled=!!room?.connected;
+ for(const id of ["free","guided","save","saved","choose"])$(id).disabled=!!(exam||assignment||room?.connected);
+ $("classroom").disabled=!!exam;
+ $("exam").disabled=!!(assignment||room?.connected);
+ document.querySelector('[data-panel="tutor"]').hidden=!!exam;
+ const guide=document.querySelector('[data-panel="guide"]');
+ guide.textContent=exam?tr("Paper","प्रश्नपत्र"):tr("Guide","मार्गदर्शिका");
+}
+function leaveSession(){
+ $("session").hidden=true;$("session").replaceChildren();
+ cleanHistory();setLocks();
+ $("category").selectedIndex=0;$("search").value="";
+ restore(previous);previous=null;
+}
+const assessment=setupExam({
+ blank,
+ begin:controller=>{previous=snapshot();exam=controller;setLocks()},
+ open:(i,s)=>{cleanHistory();openWork(i,s)},
+ exit:()=>{exam=null;leaveSession()},
+ review:(i,s)=>{checkpoint();openWork(i,s)}
+});
+$("exam").onclick=()=>assessment.intro(lesson().subject);
 $("choose").onclick=()=>dashboard(lesson(),start);
 $("options").onclick=()=>{
  show(tr("Bench settings","मेज़ की सेटिंग"));
@@ -593,10 +638,11 @@ const key = "qplay.lab.v1";
 function library() {
   return JSON.parse(localStorage.getItem(key) || "[]");
 }
-$("save").onclick = () => {
+$("save").onclick=()=>saveCopy(snapshot());
+function saveCopy(copy){
   try {
     const entries = library();
-    entries.unshift({ ...snapshot(), date: new Date().toLocaleString() });
+    entries.unshift({ ...copy, date: new Date().toLocaleString() });
     localStorage.setItem(key, JSON.stringify(entries));
     notify("Saved on this device");
   } catch {
@@ -633,10 +679,43 @@ $("saved").onclick = () => {
     content.textContent = "Cannot access saved labs.";
   }
 };
-$("book").onclick=()=>notebook({state,l:guided?lesson():null,exam,checkpoint,change:()=>{persist();instructions()},redraw:render,assignment,submit:()=>exportAssignment()});
+$("book").onclick=()=>{
+ if(spectator()){
+    notebook({state:structuredClone(state),l:guided?lesson():null,checkpoint:()=>{},change:()=>{},redraw:()=>{}});
+    $("notes").readOnly=true;
+    $("clear").previousElementSibling.disabled=true;$("clear").disabled=true;
+    $("heading").textContent=tr("Notebook · view only","नोटबुक · केवल देखें");
+    return;
+ }
+ notebook({state,l:guided?lesson():null,exam,checkpoint,change:()=>{persist();instructions()},redraw:render,assignment,submit:()=>classwork.submit()});
+};
+const pairing=setupPairing({
+ current:snapshot,
+ begin:shared=>{
+   previous=snapshot();room=shared;cleanHistory();setLocks();
+ },
+ load:data=>{cleanHistory();restore(data)},
+ finish:()=>{room=null;leaveSession()},
+ update:()=>{setLocks();render()},
+ importCopy:data=>{checkpoint();restore(data)},
+ saveCopy
+});
+const classwork=setupClass({
+ current:snapshot,
+ begin:(a,s)=>{
+   previous=snapshot();assignment=a;cleanHistory();setLocks();
+   openWork(a.lesson,s||blank(a.lesson));
+ },
+ finish:()=>{assignment=null;leaveSession()},
+ canStart:()=>!(exam||room?.connected||assignment),
+ review:data=>{checkpoint();restore(data)},
+ peers:()=>pairing.open()
+});
+$("classroom").onclick=()=>room?.connected?pairing.controls():classwork.home();
 panel("guide");
 const draft=read("draft",null);
 if(draft?.state&&lessons[draft.index]){
- assignment=draft.assignment??null;
  restore(draft);
 }else{shelf();render()}
+
+if(!assessment.resume())classwork.restore();

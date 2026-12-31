@@ -29,6 +29,30 @@ A physics and maths playground in Python: simulations, symbolic mechanics and Ju
 | ![Mandelbrot set](docs/images/mandelbrot.png) | ![Domain colouring](docs/images/domain-coloring.png) |
 | Mandelbrot set | Domain colouring and the argument principle |
 
+## CBSE Class XII Physics Lab
+
+Open **CBSE Physics Lab** from the site navigation, or serve the source locally with
+`python -m http.server 3000 --directory site_src` and visit
+[the lab](http://localhost:3000/explorer/lab/).
+
+- **Free lab** keeps your current apparatus. Choose **Start with a blank bench** to clear it.
+  Add equipment from the shelf, drag it or use the arrow keys, and select two terminals to wire them.
+  Select a lead to remove it. Select an instrument for its controls and readings.
+- **Guide mode** checks the apparatus and connections. Choose **Experiments** to start a new
+  practical, **Assembly reference** for the connections or **Show setup** for a worked arrangement.
+  The first visit opens the resistivity example. Adjust the rheostat and record several readings.
+- **Notebook** plots recorded columns, fits a straight line to at least three distinct settings,
+  and exports the full table as CSV. Print the setup and summary columns for a paper record.
+  **Save** stores a snapshot, including the observations and notes, in the current browser profile.
+
+The [2026–27 CBSE Physics syllabus](https://cbseacademic.nic.in/web_material/CurriculumMain27/SecPart2/Physics_SecP2_2026-27.pdf)
+is the basis for the catalogue. Both choices of each alternative have separate entries.
+This is a teaching simulation. The electrical solver models steady DC or a single AC frequency,
+with piecewise-linear diodes for DC. The optics bench models horizontal, paraxial imaging with
+up to two powered elements. Some accessories are represented by settings on the main instrument,
+such as the jockey position on the metre bridge. Other supports are for arranging the setup.
+A guide check confirms a supported arrangement. It does not certify a student's conclusion.
+
 ## Quick start
 
 ```bash

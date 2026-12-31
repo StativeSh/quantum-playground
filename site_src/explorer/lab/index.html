@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Physics Lab · CBSE Class XII</title>
+    <link rel="stylesheet" href="./lab.css" />
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="../" title="Back to Quantum Playground"
+        ><svg viewBox="-24 -24 48 48" width="39" height="39" fill="none" stroke="white" stroke-width="1.6">
+          <ellipse rx="20" ry="8" />
+          <ellipse rx="20" ry="8" transform="rotate(60)" />
+          <ellipse rx="20" ry="8" transform="rotate(-60)" />
+          <circle r="3" fill="white" /></svg
+        ><span>Physics Lab<small>CBSE · CLASS XII</small></span></a
+      >
+      <nav>
+        <button id="free" data-icon="cube">Free lab</button
+        ><button id="guided" data-icon="book">Guide mode</button>
+      </nav>
+      <div class="actions">
+        <button id="save" data-icon="save">Save</button
+        ><button id="saved" title="Saved labs" aria-label="Saved labs" data-icon="folder"></button
+        ><button id="book" data-icon="notes">Notebook</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <aside id="shelf">
+        <h2>Equipment <span id="count"></span></h2>
+        <input type="search" id="search" placeholder="Search equipment" aria-label="Search equipment" />
+        <select id="category" aria-label="Equipment category"></select>
+        <div id="items"></div>
+      </aside>
+      <section id="center">
+        <div class="bar">
+          <div>
+            <small id="section"></small>
+            <h1 id="title"></h1>
+          </div>
+          <button id="choose" data-icon="list">Experiments</button>
+        </div>
+        <div id="stage">
+          <div id="tools">
+            <button id="undo" title="Undo" data-icon="undo"></button
+            ><button id="redo" title="Redo" data-icon="redo"></button
+            ><button id="reset" title="Clear bench" data-icon="trash"></button>
+          </div>
+          <div id="zoom">
+            <button id="minus" title="Zoom out">−</button><button id="fit" title="Fit bench">100%</button
+            ><button id="plus" title="Zoom in">+</button>
+          </div>
+          <div id="viewport"><svg id="bench" viewBox="0 0 800 600" aria-label="Interactive workbench"></svg></div>
+          <div id="tip" role="status"></div>
+        </div>
+        <div id="live">
+          <div>
+            <small><i></i> LIVE READINGS</small>
+            <div id="values" aria-live="polite"></div>
+          </div>
+          <button class="primary" id="record" data-icon="plus">Record</button>
+        </div>
+      </section>
+      <aside id="right">
+        <div id="inspector"></div>
+        <div id="guide"></div>
+      </aside>
+    </main>
+    <dialog id="modal">
+      <div class="bar">
+        <h2 id="heading"></h2>
+        <button id="close" aria-label="Close">✕</button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <div id="notice" role="status"></div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

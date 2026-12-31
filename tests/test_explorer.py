@@ -50,7 +50,7 @@ def explorer_server():
 def browser():
     with sync_playwright() as p:
         try:
-            b = p.chromium.launch()
+            b = p.chromium.launch(executable_path=os.getenv("QPLAY_CHROMIUM"))
         except Exception as err:                       # browser binary missing
             if REQUIRE:
                 raise
@@ -1176,3 +1176,133 @@ def test_verlet_drift(page, dt, steps, omega):
     x, v = states[-1]
     assert number(page, "integrator-drift-verlet") == pytest.approx(x*x+(v/omega)**2-1, rel=6e-6, abs=3e-13)
     assert number(page, "integrator-drift-time") == pytest.approx(dt*steps)
+
+
+def test_lab_guides(browser):
+    """Every listed setup is reachable and produces finite readings."""
+    page = browser.new_page()
+    errors = []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    page.goto(PAGE + "lab/")
+    page.click("#choose")
+    assert page.locator(".entry").count() == 46
+    failures = page.evaluate("""() => {
+      const failures = [];
+      for (let i=0; i<46; i++) {
+        if (i) document.querySelector('#choose').click();
+        document.querySelectorAll('.entry')[i].click();
+        document.querySelector('#example').click();
+        const text = document.querySelector('#values').innerText;
+        if (document.querySelector('#record').disabled || /NaN|Infinity/.test(text))
+          failures.push(document.querySelector('#title').innerText);
+        document.querySelector('#record').click();
+      }
+      return failures;
+    }""")
+    assert not failures
+    assert not errors
+    page.close()
+
+
+def test_lab_workbench(browser):
+    page = browser.new_page(viewport={"width": 1360, "height": 850})
+    errors = []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    page.goto(PAGE + "lab/")
+    page.set_default_timeout(4000)
+    assert "5.602" in page.locator("#values").inner_text()
+    page.click("#record")
+    page.click('[data-id="3"]')
+    for value in [20, 25]:
+        field = page.locator('#inspector input[type="number"]').first
+        field.fill(str(value))
+        field.press("Enter")
+        page.click("#record")
+    page.click("#book")
+    assert "5.602" in page.locator("#fitText").inner_text()
+    page.fill("#notes", "Constant slope")
+    with page.expect_download() as event:
+        page.click("#csv")
+    assert event.value.suggested_filename == "observations.csv"
+    page.click("#close")
+    page.click("#save")
+    page.click("#free")
+    assert page.locator("[data-id]").count() == 8
+    page.click("#reset")
+    page.click('[data-part="dc"]')
+    page.click('[data-part="r"]')
+    for port in ["0a", "1a", "0b", "1b"]:
+        page.click(f'[data-pin="{port}"]')
+    assert page.locator("[data-wire]").count() == 2
+    assert not page.locator("#record").is_disabled()
+    page.click("#undo")
+    assert "Open circuit" in page.locator("#tip").inner_text()
+    page.click("#redo")
+    page.click("#saved")
+    page.locator("#content button").first.click()
+    assert page.locator("[data-id]").count() == 8
+    page.click("#book")
+    assert page.locator("#notes").input_value() == "Constant slope"
+    page.click("#close")
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not errors
+    page.close()
+
+
+def test_lab_physics(browser):
+    page = browser.new_page()
+    page.goto(PAGE + "lab/")
+    results = page.evaluate("""async () => {
+      const {layout,lessons} = await import("./lessons.js");
+      const {simulate,check} = await import("./physics.js");
+      const bench = i=>layout(lessons[i]);
+      const sample = bench(0);
+      const rho = simulate(sample).out;
+      sample.parts[1].p[0]=1;
+      const open = simulate(sample);
+      sample.parts[1].p[0]=0;
+      const reverse=(s,i)=>s.wires=s.wires.map(w=>w.map(p=>p===i+"a"?i+"b":p===i+"b"?i+"a":p));
+      reverse(sample,2);
+      const reversed = simulate(sample);
+      sample.wires.push(["0a","0b"]);
+      const short = simulate(sample);
+      const diode = bench(16);
+      const forward = simulate(diode).out[4];
+      reverse(diode,4);
+      const bridge=bench(2);
+      const balance=simulate(bridge);
+      bridge.parts[4].p[0]=25;
+      const optical=bench(10);
+      const focus=simulate(optical);
+      optical.parts[2].x+=30;
+      const transformer=bench(33);
+      const secondary=simulate(transformer).out[2]["V (V)"];
+      transformer.parts[1].p[1]=1000;
+      return {
+        R:rho[5]["V (V)"]/rho[2]["I (A)"],
+        open:open.out[2]["I (A)"], reversed:reversed.warnings, short:short.warnings,
+        forward:forward["I (A)"], reverse:simulate(diode).out[4]["I (A)"],
+        null:balance.out[3]["Deflection (div)"], off:check(bridge,lessons[2],simulate(bridge)),
+        v:focus.out[1]["v (cm)"], error:simulate(optical).out[2]["Focus error (cm)"],
+        secondary, stepup:simulate(transformer).out[2]["V (V)"],
+        Z:simulate(bench(17)).out[1]["Z (Ω)"],
+        resonance:simulate(bench(7)).out[2]["AC resonance (Hz)"],
+        width:simulate(bench(27)).out[1]["Central width (mm)"]
+      };
+    }""")
+    assert results["R"] == pytest.approx(1.1 / (math.pi * 0.25**2))
+    assert abs(results["open"]) < 1e-7
+    assert "reversed" in str(results["reversed"])
+    assert "Short circuit" in str(results["short"])
+    assert results["forward"] > 0.003
+    assert -1e-6 < results["reverse"] < 0
+    assert abs(results["null"]) < 0.01 and results["off"]
+    assert results["v"] == pytest.approx(40)
+    assert results["error"] == pytest.approx(5)
+    assert results["secondary"] == pytest.approx(3)
+    assert results["stepup"] == pytest.approx(12)
+    assert results["Z"] == pytest.approx(math.hypot(10, math.pi))
+    assert results["resonance"] == pytest.approx(50)
+    assert results["width"] == pytest.approx(5.2)
+    page.close()

@@ -34,6 +34,8 @@ def test_site_builds_with_every_page_and_asset(tmp_path):
             assert f"{folder}/{nb.stem}.html" in index
             assert f"colab.research.google.com/github/StativeSh/quantum-playground/blob/main/{folder}/{nb.name}" in index
     assert (out / "explorer" / "index.html").read_text().startswith("<!doctype html>")
+    assert (out / "explorer" / "lab" / "app.js").is_file()
+    assert 'href="explorer/lab/"' in index
     assert (out / ".nojekyll").exists()
     assert 'href="api/"' in index
     assert index.count('class="track"') == len(load_builder()._lesson_path().load()["tracks"])

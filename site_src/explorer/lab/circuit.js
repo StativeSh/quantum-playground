@@ -53,7 +53,7 @@ export function circuit(state, out, warnings) {
   for (let pass = 0; pass < 16; pass++) {
     const m = Array.from({ length: 2 * n }, (_, i) => {
       const row = new Float64Array(2 * n + 1);
-      row[i] = 1e-10; // negligible leakage to reference for floating subcircuits
+      row[i] = 1e-13; // negligible leakage to reference for floating subcircuits
       return row;
     });
     const branches = [];
@@ -79,7 +79,7 @@ export function circuit(state, out, warnings) {
         e = 0;
       const left = index(a, "a"),
         right = index(a, "b");
-      const branch = (i, j, R, X, E) => {
+      const branch = (i, j, R, X, E, pins="ab") => {
         const g = R / (R * R + X * X),
           b = -X / (R * R + X * X);
         stamp(
@@ -91,13 +91,14 @@ export function circuit(state, out, warnings) {
           b,
           g * E,
         );
-        branches.push({ a, i, j, g, b, E });
+        branches.push({ a, i, j, g, b, E, pins });
       };
       if (supplies.includes(a)) {
         e = v;
         r = t === "ac" ? 0.05 : w;
       }
       if (["key", "tap", "switch"].includes(t)) r = v ? 1e12 : 0.001;
+      if (t === "gal"&&devices.some(a=>a.type==="bridge"))r+=2000; // bridge protects the null detector
       if (t === "amp" || t === "tg") r = 0.01;
       if (t === "volt") r = 1e8;
       if (t === "multi") {
@@ -119,7 +120,7 @@ export function circuit(state, out, warnings) {
       if (t === "bridge" || t === "pot") {
         const total = t === "bridge" ? 10 : w;
         branch(left, right, Math.max(0.001, (total * v) / 100), 0, 0);
-        branch(right, index(a, "c"), Math.max(0.001, total * (1 - v / 100)), 0, 0);
+        branch(right, index(a, "c"), Math.max(0.001, total * (1 - v / 100)), 0, 0,"bc");
         continue;
       }
       if (t === "transformer") {
@@ -191,7 +192,8 @@ export function circuit(state, out, warnings) {
     const V = eliminate(m);
     let changed = false;
     const issues = [];
-    for (const { a, i, j, g, b, E } of branches) {
+    const currents={};
+    for (const { a, i, j, g, b, E,pins } of branches) {
       const {
         type: t,
         p: [p, q],
@@ -200,6 +202,11 @@ export function circuit(state, out, warnings) {
         v = V[i + n] - V[j + n];
       const U = freq ? Math.hypot(u, v) : u;
       const I = freq ? Math.hypot(u - E, v) * Math.hypot(g, b) : (u - E) * g;
+      const load=freq&&supplies.includes(a)?-I:I;
+      for(const [port,current] of [[pins[0],load],[pins[1],-load]]){
+        const pin=a.id+port;
+        currents[pin]=(currents[pin]||0)+current;
+      }
       let data = { "V (V)": U, "I (A)": I };
       if (t === "diode" || t === "led") {
         const forward = !p && u > (t === "led" ? 1.8 : 0.65);
@@ -225,7 +232,7 @@ export function circuit(state, out, warnings) {
         if (value < -1e-7) issues.push(gear[t].name + " reversed · swap leads.");
         if (Math.abs(value) > p) issues.push(gear[t].name + " overload · increase range.");
       }
-      if (t === "gal" && (Math.abs(I) * 1e6) / q > 30.01)
+      if (t === "gal" && !devices.some(d=>d.type==="bridge") && (Math.abs(I) * 1e6) / q > 30.01)
         issues.push("Galvanometer overload · increase series resistance or adjust the shunt.");
       if (t === "gal") data = { "Deflection (div)": (I * 1e6) / q, "I (µA)": I * 1e6 };
       if (t === "multi") {
@@ -248,8 +255,33 @@ export function circuit(state, out, warnings) {
     }
     if (!changed) {
       warnings.push(...issues);
-      break;
+      return leadCurrents(state.wires,currents);
     }
     if (pass === 15) warnings.push("Unstable diode network. Simplify the circuit.");
   }
+}
+
+// At each junction the sum of outgoing currents is zero. For redundant
+// parallel ideal links a spanning tree gives one solution for the animation.
+function leadCurrents(wires,loads){
+  const neighbours=new Map(),seen=new Set(),values=wires.map(()=>0);
+  wires.forEach(([a,b],i)=>{
+    for(const [u,v,sign] of [[a,b,1],[b,a,-1]]){
+      if(!neighbours.has(u))neighbours.set(u,[]);
+      neighbours.get(u).push({v,sign,i});
+    }
+  });
+  function visit(u){
+    seen.add(u);
+    let sum=loads[u]||0;
+    for(const {v,sign,i} of neighbours.get(u)){
+      if(seen.has(v))continue;
+      const current=visit(v);
+      values[i]=sign*current;
+      sum+=current;
+    }
+    return sum;
+  }
+  for(const u of neighbours.keys())if(!seen.has(u))visit(u);
+  return values;
 }

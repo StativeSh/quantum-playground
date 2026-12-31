@@ -1,3 +1,6 @@
+import "./mechanics.js";
+import "./chemistry.js";
+import {stations} from "./stations.js";
 // Settings are [label, default, minimum, maximum, increment, optional names].
 export const gear = {};
 export const choice = (label, ...names) => [label, 0, 0, names.length - 1, 1, names];
@@ -123,6 +126,7 @@ for (const [key, name, icon] of [
   ["sand", "Marking powder", "liquid"],
 ])
   add(key, name, icon);
+Object.assign(gear, stations);
 export function item(type, id, x, y) {
   return { type, id, x, y, rotation: 0, p: gear[type].settings.map((s) => s[1]) };
 }
@@ -139,7 +143,7 @@ const instructions = {
   gal: "Zero indicates a balanced bridge. The scale extends to 30 divisions either way.",
   box: "Choose a known comparison resistance in ohms.",
   bridge:
-    "Fit the unknown and known resistors across the supply. Connect G between their junction and J. Set the jockey position here.",
+    "Fit the unknown and known resistors across the supply. Connect G between their junction and J. Slide the jockey here. The null detector has a 2 kΩ protection resistor.",
   jockey: "Contact probe for the bridge wire. Select Metre bridge to slide the jockey.",
   shunt: "A low resistance bypass across the galvanometer protects the coil.",
   multi:
@@ -176,7 +180,7 @@ const instructions = {
   pulley: "The ideal pulley transfers the weight of the load to the string.",
 };
 for (const [key, g] of Object.entries(gear)) {
-  g.description =
+  g.description = g.description ||
     instructions[key] ||
     (g.ports.length
       ? "Connect the two terminals in a circuit and inspect the readings."

@@ -79,7 +79,7 @@ let undo = [],
   readings,
   warning;
 const lesson = () => lessons[index];
-const lightTools=setupLightTools({read:()=>({result,state,warning,prefs,exam,assigned:!!assignment}),checkpoint,render});
+const lightTools=setupLightTools({read:()=>({result,state,warning,prefs,exam,lesson:guided?lesson():null,assigned:!!assignment}),checkpoint,render});
 const refreshTutor=createTutor(()=>exam?null:{state,selected,l:guided?lesson():null,plan,result,readings,warning});
 const current = () => state.parts.find((a) => a.id === selected);
 const label = (a) => nameOf(a.type) + " " + (a.id + 1);

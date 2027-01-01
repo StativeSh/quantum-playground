@@ -68,6 +68,11 @@ For local development run `python -m http.server 3000 --directory site_src` and 
   practicals, lift the second element, focus the first image, mark I₁ and insert the element.
   Use **Notebook** to plot readings, estimate focal length or minimum deviation and export
   a CSV or print a PDF record.
+- **LaTeX** equations appear in the guide, tutor, ray diagrams and notebook. Type
+  `$R=\frac{V}{I}$` inline or `$$E=mc^2$$` on a separate line in **Calculations and conclusion**.
+  The preview and PDF work offline with the bundled MathJax renderer. Common math commands
+  are supported, up to 50 expressions per field and 500 characters each. Unsupported input
+  stays visible as text.
 - **Exam** offers timed, automatically scored Class XII physics practice. Marks are estimates.
   The tutor uses local rules and a small intent classifier, with optional on-device language
   model support in compatible browsers. Tutor and setup hints are disabled during the exam.

@@ -81,7 +81,7 @@ export function connections(state,l,pending){
        if(cost>=score)continue;
        score=cost;
        const targets=pending&&spec[pending]!=null?groups[spec[pending]].filter(pin=>actual[pending]!==actual[pin]):null;
-       best={...base,used:order,wrong,needed,pairs,pins:targets??wrong[0]??needed[0]??[]};
+       best={...base,used:order,groups,wrong,needed,pairs,pins:targets??wrong[0]??needed[0]??[]};
        if(!cost) return best;
      }
    }

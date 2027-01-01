@@ -4,6 +4,8 @@ async () => {
   const { lessons: ls, layout } = await import("./lessons.js");
   const { gear } = await import("./equipment.js");
   const { simulate, check } = await import("./physics.js");
+  const { wiringFault } = await import("./wiring-feedback.js");
+  const { connections } = await import("./connections.js");
   const { observe } = await import("./observations.js");
   const { progress, trial } = await import("./learning.js");
   const { cleanSnapshot } = await import("./transfer.js");
@@ -26,7 +28,8 @@ async () => {
           if (a.p[i] < min || a.p[i] > max) errors.push([id, a.type, key, "invalid value"]);
         }
       const out = simulate(s),
-        problem = check(s, l, out),
+        plan = connections(s, l),
+        problem = check(s, l, out, plan) || wiringFault(s, out, plan)?.title,
         r = observe(s, l, out);
       if (problem) {
         errors.push([id, problem]);

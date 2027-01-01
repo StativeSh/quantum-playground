@@ -60,6 +60,10 @@ For local development run `python -m http.server 3000 --directory site_src` and 
   along the wire, then use the ± controls in 0.1 cm steps. For half deflection, record the
   initial reading, close the shunt key and adjust S until the pointer meets the half mark.
   Click a resistance dial to advance it or Shift-click to step back.
+- **Wiring feedback** highlights faulty leads in yellow and explains shorts, meter polarity,
+  bypasses and series or parallel mistakes. Guide mode also checks the expected junctions.
+  Repair the wiring by hand or use **Swap meter leads** or **Unplug highlighted lead**.
+  Undo restores the previous connections. Exam mode hides these hints.
 - **Measurements** can include finite scale divisions, zero error and small reading variations.
   Turn these on in **Bench settings**. Press `M` for the magnifying glass and `[` or `]` to
   change its power. Select a meter to practise reading the scale and applying zero correction.

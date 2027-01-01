@@ -15,6 +15,7 @@ import {createTutor} from "./tutor.js";
 import {setupExam} from "./exam.js";
 import {notebook} from "./notebook.js";
 import {read,write,modal,show,notify,content,initUI,panel,surface,action,storageWarning,fmt} from "./ui.js";
+import {wiringFault} from "./wiring-feedback.js";
 import {connections} from "./connections.js";
 import {guide,dashboard,track} from "./guide.js";
 import {trial,progress} from "./learning.js";
@@ -63,7 +64,7 @@ for (const b of document.querySelectorAll("[data-icon]")) {
   );
 }
 const empty = () => ({ parts: [], wires: [], rows: [], trials:[], notes: "" });
-let plan,exam=null,assignment=null,room=null,view=null;
+let fault,plan,exam=null,assignment=null,room=null,view=null;
 const glass=magnifier(tile,()=>view);
 let prefs={wood:true,current:true,rays:true,snap:true,...read("prefs",{})};
 $("stage").classList.toggle("wood",prefs.wood);
@@ -80,7 +81,7 @@ let undo = [],
   warning;
 const lesson = () => lessons[index];
 const lightTools=setupLightTools({read:()=>({result,state,warning,prefs,exam,lesson:guided?lesson():null,assigned:!!assignment}),checkpoint,render});
-const refreshTutor=createTutor(()=>exam?null:{state,selected,l:guided?lesson():null,plan,result,readings,warning});
+const refreshTutor=createTutor(()=>exam?null:{state,selected,l:guided?lesson():null,plan,result,readings,warning,fault});
 const current = () => state.parts.find((a) => a.id === selected);
 const label = (a) => nameOf(a.type) + " " + (a.id + 1);
 let failedStorage=false;
@@ -324,13 +325,13 @@ function pins(a) {
     };
   });
 }
-function draw() {
+function draw(marks) {
   const faceData=measured(state,result.out);
   $("pnStrip").hidden=!canTrain()||!!state.trainer;
-  trainer.show(!!state.trainer,prefs.current?result:{...result,flow:[]},plan);
+  trainer.show(!!state.trainer,prefs.current?result:{...result,flow:[]},marks);
   if(state.trainer){
     motion.cablesFor({parts:[],wires:[]},{});
-    view?.refresh(state,result,null,trainer.pending,[],zoom,prefs.current,[],plan);
+    view?.refresh(state,result,null,trainer.pending,[],zoom,prefs.current,[],marks);
     glass.position();
     return;
   }
@@ -347,14 +348,14 @@ function draw() {
     const color = a.name === "−" && b.name === "−" ? "#546b80" : "#df5749";
     const d=leadPath(cables[i].points);
     const amps=result.flow[i]||0;
-    const wrong=guided&&!exam&&plan.wrong.includes(state.wires[i]);
+    const wrong=marks.wrong.includes(state.wires[i]);
     const moving=prefs.current&&Math.abs(amps)>1e-7&&!result.warnings.some(w=>w.includes("Short circuit"));
     const ac=state.parts.some(p=>p.type==="ac"&&!p.off);
-    html += `<g data-wire="${i}" role="button" tabindex="0" aria-label="Remove lead ${i+1}" style="cursor:grab">
+    html += `<g data-wire="${i}" data-fault="${wrong}" role="button" tabindex="0" aria-label="Remove lead ${i+1}" style="cursor:grab">
      <title>Drag to flex · Click to remove · ${fmt(Math.abs(amps))} A</title>
      <path d="${d}" fill="none" stroke="transparent" stroke-width="16"/>
-     <path d="${d}" fill="none" stroke="${wrong?"#a0171b":"#30201644"}" stroke-width="${wrong?10:7}"/>
-     <path d="${d}" fill="none" stroke="${wrong?"#ff8681":color}" stroke-width="5.7"/>
+     <path d="${d}" fill="none" stroke="${wrong?"#73210e":"#30201644"}" stroke-width="${wrong?12:7}"/>
+     <path d="${d}" fill="none" stroke="${wrong?"#ffc341":color}" stroke-width="5.7"/>
      <path d="${d}" fill="none" stroke="#ffffff4d" stroke-width="1.3" transform="translate(0 -1.5)"/>
      ${moving?`<path class="current" style="animation-direction:${ac?"alternate":amps<0?"reverse":"normal"};animation-duration:${Math.max(.38,1.4/(1+Math.abs(amps)))}s" d="${d}" fill="none" stroke="${wrong?"#ffdad4":"#fff6c8"}" stroke-width="2.3" stroke-linecap="round" stroke-dasharray="5 20"/>`:""}</g>`;
   });
@@ -381,14 +382,14 @@ function draw() {
   html+=overlay(result.optics,raysOn);
   for (const a of state.parts)
     for (const p of pins(a)) {
-      const lit=guided&&!exam&&plan.pins.includes(p.id);
+      const lit=marks.pins.includes(p.id);
       html += `<g role="button" tabindex="0" data-pin="${p.id}" aria-label="${label(a)} terminal ${p.name}" transform="translate(${p.x} ${p.y})" style="cursor:crosshair">
-      ${lit?`<circle class="glow" r="15" fill="none" stroke="${plan.wrong.length?"#ce3329":"#008268"}" stroke-width="4"/>`:""}<circle r="16" fill="transparent"/><circle r="10" fill="${pending === p.id ? "#00ac94" : p.name.includes("−") ? "#223247" : "#db493d"}" stroke="white" stroke-width="2"/>
+      ${lit?`<circle class="glow" r="15" fill="none" stroke="${marks.wrong.length?"#ce3329":"#008268"}" stroke-width="4"/>`:""}<circle r="16" fill="transparent"/><circle r="10" fill="${pending === p.id ? "#00ac94" : p.name.includes("−") ? "#223247" : "#db493d"}" stroke="white" stroke-width="2"/>
       <text text-anchor="middle" y="4" font-size="12" fill="white" font-weight="bold">${p.name}</text></g>`;
     }
   bench.innerHTML = `<g id="benchScene">${html}</g>`;
   glass.position();
-  if(view)view.refresh(state,raysOn?result:{...result,lines:[]},selected,pending,guided&&!exam?plan.pins:[],zoom,prefs.current,cables.map(w=>w.points));
+  if(view)view.refresh(state,raysOn?result:{...result,lines:[]},selected,pending,marks.pins,zoom,prefs.current,cables.map(w=>w.points),marks);
 }
 function connect(pin) {
   if (state.wires.length>=240){notify("Maximum of 240 leads.");return}
@@ -697,18 +698,55 @@ function markShelf(){
     else delete b.dataset.quantity;
   }
 }
+// Only change the indicated cable or socket pair. Never replace a student's
+// circuit with the example, or edit the two internal connections on the trainer.
+$("wireRepair").onclick=()=>{
+  if(!fault||exam||spectator()||(!fault.swap&&!fault.remove))return;
+  checkpoint();
+  if(fault.swap){
+    const [a,b]=fault.swap;
+    state.wires=state.wires.map(w=>w.map(p=>p===a?b:p===b?a:p));
+  }else state.wires.splice(state.wires.indexOf(fault.remove),1);
+  pending=null;
+  trainer.clear();
+  render();
+  notify(fault?"Wiring updated · Check the next connection":"Wiring updated · Undo to restore");
+};
+function showWiring(){
+  const card=$("wireCheck"),button=$("wireRepair");
+  const wasHidden=card.hidden;
+  card.hidden=!fault;
+  if(!fault){
+    button.hidden=true;
+    return;
+  }
+  const changed=$("faultTitle").textContent!==fault.title||$("faultDetail").textContent!==fault.detail;
+  card.dataset.kind=fault.kind;
+  if((wasHidden||changed)&&fault.kind!=="missing"&&fault.kind!=="open")$("right").scrollTop=0;
+  for(const key of ["title","detail","reason","fix"]){
+    const field=$("fault"+key[0].toUpperCase()+key.slice(1));
+    if(field.textContent!==fault[key])field.textContent=fault[key];
+  }
+  button.hidden=!(fault.remove||fault.swap)||spectator();
+  button.textContent=fault.swap?"Swap meter leads":"Unplug highlighted lead";
+}
 function update() {
   result = simulate(state);
   plan=guided?connections(state,lesson(),pending):{pins:[],wrong:[],missing:[]};
   warning=guided?check(state,lesson(),result,plan):result.warnings[0];
   if(state.trainer){
-    const wrong=state.wires.slice(2).find(w=>plan.wrong.includes(w));
-    if(wrong)warning="Unplug the yellow lead and check the socket labels.";
-    else if(plan.needed.length)warning="Complete the patch leads using the list on the left.";
+    if(plan.needed.length)warning="Complete the patch leads using the list on the left.";
     else warning=trainerProblem(state)||warning;
   }
+  fault=exam?null:wiringFault(state,result,guided?plan:null);
+  showWiring();
+  if(fault?.wires.length)warning=fault.title+" · "+fault.detail;
   markShelf();
-  draw();
+  const marks=exam?{wrong:[],pins:[]}:{
+    wrong:fault?.wires??plan.wrong,
+    pins:pending?plan.pins:fault?.pins??plan.pins
+  };
+  draw(marks);
   const measuredData=measured(state,result.out),data=a=>measuredData[a.id]||{};
   const part=current(), preview=$("inspector").querySelector(".instrumentCard svg");
   if(part && preview){
@@ -757,6 +795,9 @@ function update() {
   if(state.rows.length>=500)$("tip").textContent="500 readings saved. Export the notebook before starting another series.";
   if(state.trainer){
     $("tip").textContent=trainer.pending?"Choose the other socket":warning||"Turn the "+(state.trainer.reverse?"right":"left")+" dial · Click a lead to unplug";
+  }
+  if(fault?.wires.length&&!pending&&!trainer.pending){
+    $("tip").textContent=fault.title+" · "+(fault.swap?"Swap the highlighted leads":"Check the yellow lead");
   }
   $("tip").className = warning && !pending ? "warn" : "";
   $("record").disabled = spectator() || !Object.keys(readings).length || !!warning || state.rows.length>=500;
@@ -832,7 +873,7 @@ function cleanHistory(){
 let previous;
 const spectator=()=>!!room?.connected&&!room.driver;
 function setLocks(){
- for(const id of ["shelf","tools","bench","space","guide","inspector","record","lightStrip"])$(id).inert=spectator();
+ for(const id of ["shelf","tools","bench","space","guide","inspector","wireCheck","record","lightStrip"])$(id).inert=spectator();
  for(const id of ["free","guided","save","saved","choose","favorites"])$(id).disabled=!!(exam||assignment||room?.connected);
  $("classroom").disabled=!!exam;
  $("exam").disabled=!!(assignment||room?.connected);

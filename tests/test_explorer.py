@@ -1237,7 +1237,9 @@ def test_lab_workbench(browser):
     assert not page.locator("#record").is_disabled()
     page.click("#undo")
     assert "Open circuit" in page.locator("#tip").inner_text()
+    assert page.inner_text("#faultTitle") == "Open circuit"
     page.click("#redo")
+    assert page.is_hidden("#wireCheck")
     page.click("#saved")
     page.locator("#content button").first.click()
     assert page.locator("[data-id]").count() == 8
@@ -1496,6 +1498,68 @@ def test_lab_starred_and_resume(browser):
     page.close()
 
 
+def test_lab_wiring_feedback(browser):
+    page = lab_page(browser)
+    assert page.is_hidden("#wireCheck")
+    page.click("#choose")
+    page.click('[data-lesson="22"]')
+    # The repair practical starts with a reversed ammeter and an open key.
+    assert page.inner_text("#faultTitle") == "Reversed polarity"
+    assert page.locator('[data-fault="true"]').count() == 2
+    assert page.is_disabled("#record")
+    page.click('[data-panel="tutor"]')
+    page.locator("#suggestions button", has_text="Check setup").click()
+    assert "Reversed polarity" in page.inner_text("#conversation")
+    page.click("#wireRepair")
+    assert page.is_hidden("#wireCheck")
+    assert page.is_disabled("#record")  # still open
+    page.click("#undo")
+    assert page.is_visible("#wireCheck")
+    page.click("#redo")
+    page.click("#free")
+    for pin in ["0a", "0b"]:
+        page.click(f'[data-pin="{pin}"]')
+    assert page.inner_text("#faultTitle") == "Short circuit"
+    assert page.locator('[data-fault="true"]').count() == 1
+    page.click("#wireRepair")
+    assert page.is_hidden("#wireCheck")
+    assert page.locator("[data-wire]").count() == 6
+    assert not page.all_errors
+    page.close()
+
+
+def test_lab_wiring_diagnoses(browser):
+    page = lab_page(browser)
+    results = page.evaluate("""async () => {
+        const {lessons, layout} = await import("./lessons.js");
+        const {connections} = await import("./connections.js");
+        const {simulate} = await import("./physics.js");
+        const {wiringFault} = await import("./wiring-feedback.js");
+        function diagnose(id, leads, free=false, off=false) {
+            const s = layout(lessons[id]);
+            s.parts[0].off = off;
+            s.wires = leads.split(" ").map(w => w.match(/../g));
+            return wiringFault(s, simulate(s), free ? null : connections(s, lessons[id]));
+        }
+        return {
+            short: diagnose(0, "0a1a 1b2a 2b0b", true, true),
+            series: diagnose(0, "0a1a 1b2a 2b3a 3b4a 4b5a 5b0b", true),
+            parallel: diagnose(0, "0a1a 1b3a 3b4a 4a2a 4b2b 4b0b"),
+            bypass: diagnose(0, "0a1a 1b2a 2b3a 3b4a 4a5a 0b4b 4b5b 4a4b"),
+            bridge: diagnose(1, "0a1a 1a4a 1b2a 2a3a 2b4c 4c0b 3b4c"),
+            alternate: diagnose(0, "0a1b 1a2a 2b3a 3b5a 5a4a 4b0b 0b5b") ?? null,
+        };
+    }""")
+    for kind in ["short", "series", "parallel", "bypass"]:
+        assert results[kind]["kind"] == kind
+    assert "low resistance" in results["short"]["reason"]
+    assert results["bridge"]["remove"] == ["3b", "4c"]
+    assert "(J)" in results["bridge"]["fix"]
+    assert results["alternate"] is None
+    assert not page.all_errors
+    page.close()
+
+
 def test_lab_pn_trainer(browser):
     page = lab_page(browser)
     page.goto(PAGE + "lab/#pn")
@@ -1517,6 +1581,11 @@ def test_lab_pn_trainer(browser):
     press("1b")
     press("0b")
     assert "yellow" in page.inner_text("#tip")
+    assert "DC + ↔ DC −" in page.inner_text("#faultDetail")
+    page.click("#wireRepair")
+    assert "0 fitted" in page.inner_text("#pnCount")
+    page.click("#undo")
+    assert page.inner_text("#faultTitle") == "Short circuit"
     page.click("#undo")
     for pin in "1b 2a 3b 4a 4b 0b 5a 4a 5b 4b".split():
         press(pin)
@@ -1527,6 +1596,13 @@ def test_lab_pn_trainer(browser):
         if reverse:
             page.click("#pnR")
             assert "Reverse bias" in page.inner_text("#guideFigure")
+            assert page.is_hidden("#wireCheck")
+            page.click("#pnClear")
+            for pin in "1b 2a 3b 4b 4a 0b 5a 4a 5b 4b".split():
+                press(pin)
+            assert page.inner_text("#faultTitle") == "Reversed polarity"
+            page.click("#wireRepair")
+            assert page.is_enabled("#record")
             assert "µA" in page.inner_text("#values")
         currents = []
         for value in settings:

@@ -184,7 +184,7 @@ export function guide({l,state,result,plan,warning,add,reset,refine,example,reco
  const hints=$("hints");
  const messages=[
   warning||hint,
-  state.trainer?"Connect the current meter in series and the voltmeter across the diode. Use the patch list to fit individual leads.":plan.needed.length?"Follow the two lit terminals. A misplaced lead is marked in red.":l.method,
+  state.trainer?"Connect the current meter in series and the voltmeter across the diode. Use the patch list to fit individual leads.":plan.needed.length?"Follow the two lit terminals. Check the highlighted yellow lead for wiring faults.":l.method,
   "Open Assembly reference to compare your layout. Show setup loads an example. Undo restores your work."
  ];
  if(!completed){

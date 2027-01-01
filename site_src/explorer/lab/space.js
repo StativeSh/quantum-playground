@@ -94,7 +94,7 @@ export function createSpace(host,tile,api){
    center.set(0,board?56:opticalAngle?40:15,0);scale=1;aim();
  }
  const harness=new Map();
- function lead(u,v,i,flow,moving,ac,points,patch){
+ function lead(u,v,i,flow,moving,ac,points,patch,wrong){
    if(!pins.has(u)||!pins.has(v))return;
    const a=pins.get(u),b=pins.get(v),p=a.point,q=b.point;
    // The sleeves lift each end off the board. Long leads sag until the
@@ -110,7 +110,7 @@ export function createSpace(host,tile,api){
    }
    let curve=drape(points);
    const negative=patch?patch.negative:a.negative&&b.negative;
-   const color=patch?.wrong?"#fdb419":negative?"#202734":"#da3327";
+   const color=wrong?"#fdb419":negative?"#202734":"#da3327";
    const wire=new T.Mesh(new T.TubeGeometry(curve,patch?80:36,patch?4.2:3.2,9),new T.MeshStandardMaterial({color,roughness:.42}));
    wire.userData.wire=i;wire.castShadow=true;links.add(wire);
    const sleeves=[p,q].map(end=>{
@@ -232,8 +232,7 @@ export function createSpace(host,tile,api){
      state.wires.forEach(([u,v],i)=>{
         if(i<2)return;
         const patch=patchRoute(u,v,board,state.trainer.reverse);
-        patch.wrong=plan.wrong.includes(state.wires[i]);
-        lead(u,v,i,result.flow[i]||0,flowing,false,patch.route,patch);
+        lead(u,v,i,result.flow[i]||0,flowing,false,patch.route,patch,plan.wrong.includes(state.wires[i]));
      });
      previousLinks=status;
    }
@@ -292,11 +291,11 @@ export function createSpace(host,tile,api){
    for(const [id,p] of pins)if(!fresh.has(id)){p.el.remove();pins.delete(id)}
    const ac=state.parts.some(p=>p.type==="ac"&&!p.off);
    const flowing=current&&!result.warnings.some(w=>w.includes("Short circuit"));
-   const changed=JSON.stringify([state.wires,[...pins.values()].map(p=>p.point),result.lines,result.flow,ac,flowing,routes,o?.axis,o?.kind]);
+   const changed=JSON.stringify([state.wires,plan.wrong,[...pins.values()].map(p=>p.point),result.lines,result.flow,ac,flowing,routes,o?.axis,o?.kind]);
    if(changed!==previousLinks){
      for(const child of [...links.children]){release(child)}
      animations=[];harness.clear();
-     state.wires.forEach(([u,v],i)=>lead(u,v,i,result.flow[i]||0,flowing,ac,routes[i]));
+     state.wires.forEach(([u,v],i)=>lead(u,v,i,result.flow[i]||0,flowing,ac,routes[i],null,plan.wrong.includes(state.wires[i])));
      rays(result.lines,o);
      previousLinks=changed;linkAnimations=animations;
    }

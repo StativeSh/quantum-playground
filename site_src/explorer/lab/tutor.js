@@ -81,7 +81,8 @@ export function predict(query,ctx){
  const setting=n=>names?names[n]:fmt(n);
  return ["Prediction on a copy of your bench",partLabel(a)+" · "+key+" "+setting(old)+" → "+setting(v),delta||"I see no change in the measured values.",simulation.warnings[0]].filter(Boolean).join("\n");
 }
-function wiring({plan,state,warning}){
+function wiring({plan,state,warning,fault}){
+ if(fault)return [fault.title+" · "+fault.detail,fault.reason,fault.fix].join("\n");
  const wrong=plan?.wrong[0],pair=wrong||plan?.needed[0];
  if(plan?.missing.length)return "Add "+plan.missing.map(nameOf).join(", ");
  if(pair)return ((wrong?"Disconnect ":"Connect ")+pair.map(pin=>pinName(pin,state.parts)).join(" ↔ "))+"\nSelect both terminals to connect them. Select a lead to remove it.";
@@ -117,7 +118,7 @@ function contextReply(query,ctx,force){
  const status=warning||"No setup warning right now.";
  switch(intent){
    case "trend":return predict(query,ctx);
-   case "setup":return !state.parts.length&&!l?generic:plan?.wrong.length?wiring(ctx):[status,warning?topic?topic.method:"":list(readings)].filter(Boolean).join("\n");
+   case "setup":return !state.parts.length&&!l?generic:ctx.fault||plan?.wrong.length?wiring(ctx):[status,warning?topic?topic.method:"":list(readings)].filter(Boolean).join("\n");
    case "wire":return wiring(ctx);
    case "graph":return plotAdvice(topic,state,readings);
    case "calibration":{
@@ -136,7 +137,7 @@ function contextReply(query,ctx,force){
    case "theory":if(topic)return [topic.title,topic.theory,topic.method].join("\n");break;
    case "equipment":if(a)return partLabel(a)+"\n"+gear[a.type].description;break;
    case "next":
-     if(warning)return plan?.missing.length||plan?.wrong.length||plan?.needed.length?wiring(ctx):status;
+     if(warning)return ctx.fault||plan?.missing.length||plan?.wrong.length||plan?.needed.length?wiring(ctx):status;
      if(p?.ready)return state.viva?.correct?plotAdvice(l,state,readings):quiz(l).question;
      if(topic)return topic.method+"\n"+hint();
      break;

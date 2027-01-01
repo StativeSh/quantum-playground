@@ -1498,6 +1498,72 @@ def test_lab_starred_and_resume(browser):
     page.close()
 
 
+def test_lab_neural_coach(browser):
+    page = lab_page(browser)
+    page.click("#free")
+    page.click('[data-panel="tutor"]')
+    page.wait_for_selector("#coachFamily:not(:empty)")
+    assert "V–I" in page.inner_text("#coachFamily")
+    for attempt in range(2):
+        for pin in ["0a", "0b"]:
+            page.click(f'[data-pin="{pin}"]')
+        page.click("#coachLink")
+        page.wait_for_selector("#coachLead")
+        assert "DC supply" in page.inner_text("#coachLead")
+        assert page.is_disabled("#record")
+        if attempt == 0:
+            page.click("#undo")
+            page.click("#redo")
+            page.click("#wireRepair")
+    assert "2 flagged attempts" in page.inner_text("#coachPractice")
+    page.locator("#coachPractice button", has_text="A wire across").click()
+    assert "Correct." in page.inner_text("#coachPractice")
+    page.click("#wireRepair")
+    assert page.is_enabled("#record")
+    page.reload()
+    page.click('[data-panel="tutor"]')
+    assert "2 flagged attempts" in page.inner_text("#coachPractice")
+    page.click("#circuitCoach summary")
+    page.click("#coachReset")
+    assert "flagged attempts" not in page.inner_text("#coachPractice")
+    # Series and parallel bridge kits are identical. Their graphs differ.
+    result = page.evaluate("""async () => {
+        const {analyseCircuit}=await import("./circuit-model.js");
+        const {lessons, layout}=await import("./lessons.js");
+        const {families}=await import("./circuit-features.js");
+        const bad=[];
+        for(const id of families){
+            const state=layout(lessons[id]);
+            state.wires.reverse().forEach(w=>w.reverse());
+            state.parts.reverse();
+            const answer=analyseCircuit({state});
+            if(answer.lesson?.id!==id || answer.lead)bad.push(id);
+        }
+        const state=layout(lessons[0]);
+        state.parts.push({...state.parts[0],id:500});
+        return [bad,analyseCircuit({state}).title];
+    }""")
+    assert result == [[], None]
+    assert not page.all_errors
+    page.close()
+
+
+def test_lab_coach_unavailable(browser):
+    page = lab_page(browser)
+    page.route("**/vendor/tfjs.js", lambda route: route.abort())
+    page.click('[data-panel="tutor"]')
+    page.wait_for_function("document.querySelector('#coachAdvice').textContent.includes('unavailable')")
+    assert page.is_enabled("#record")
+    for pin in ["0a", "0b"]:
+        page.click(f'[data-pin="{pin}"]')
+    assert page.inner_text("#faultTitle") == "Short circuit"
+    assert page.is_disabled("#record")
+    page.click("#wireRepair")
+    assert page.is_enabled("#record")
+    assert not page.all_errors
+    page.close()
+
+
 def test_lab_wiring_feedback(browser):
     page = lab_page(browser)
     assert page.is_hidden("#wireCheck")
@@ -1601,6 +1667,9 @@ def test_lab_pn_trainer(browser):
             for pin in "1b 2a 3b 4b 4a 0b 5a 4a 5b 4b".split():
                 press(pin)
             assert page.inner_text("#faultTitle") == "Reversed polarity"
+            page.click("#coachLink")
+            assert "Voltage polarity" in page.inner_text("#coachPractice")
+            page.click('[data-panel="guide"]')
             page.click("#wireRepair")
             assert page.is_enabled("#record")
             assert "µA" in page.inner_text("#values")

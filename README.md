@@ -64,6 +64,11 @@ For local development run `python -m http.server 3000 --directory site_src` and 
   bypasses and series or parallel mistakes. Guide mode also checks the expected junctions.
   Repair the wiring by hand or use **Swap meter leads** or **Unplug highlighted lead**.
   Undo restores the previous connections. Exam mode hides these hints.
+- **Tutor → Circuit coach** recognises 22 circuit families in Free lab and ranks unusual
+  leads in both modes. Use **Ask circuit coach** on a wiring warning for a quick practice
+  question. Two small neural networks run locally with TensorFlow.js. The circuit checker
+  verifies suggested leads and retains control of readings and repairs. Practice counts
+  stay in this browser. Clear them under **How it works**. Exam mode disables the coach.
 - **Measurements** can include finite scale divisions, zero error and small reading variations.
   Turn these on in **Bench settings**. Press `M` for the magnifying glass and `[` or `]` to
   change its power. Select a meter to practise reading the scale and applying zero correction.
@@ -84,6 +89,17 @@ For local development run `python -m http.server 3000 --directory site_src` and 
   Share a bench between tabs or pair devices with WebRTC when the network supports a direct
   connection. There is no relay or account service. Notes, drafts, stars and saved work use
   local browser storage. Export important records before clearing site data.
+
+The circuit coach uses two classifiers trained on generated wiring variations across
+22 families. To reproduce the weights and evaluation, run `python scripts/train_lab.py`
+with NumPy and Node 22.7 or later. The generator varies junction routing, passive terminals,
+meter polarity and lead placement. It removes duplicate lead sets per family and holds
+out whole circuits, keeping all their leads together. The checked-in networks trained on
+7,799 circuits. Across 1,950 held-out circuits the family classifier scored 96.77%.
+Among 1,548 held-out circuits with both correct and incorrect leads, the highest ranked
+lead was incorrect in 1,479 cases. These figures measure agreement with the simulator
+on familiar templates. Student-built and novel circuits may behave differently.
+The optional runtime bundle can be rebuilt using `scripts/lab-tfjs.mjs`.
 
 The catalogue draws on the 2026–27 CBSE syllabuses for
 [Physics](https://cbseacademic.nic.in/web_material/CurriculumMain27/SecPart2/Physics_SecP2_2026-27.pdf) and

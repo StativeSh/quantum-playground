@@ -1588,3 +1588,102 @@ dialog.library[open] {
     display: block;
   }
 }
+
+/* PN junction trainer */
+#shelf.trainer > :not(#pnControls),
+#pnControls[hidden],
+#pnStrip[hidden] {
+  display: none;
+}
+#pnStrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--plate);
+  padding: 9px 16px;
+  border-top: 1px solid var(--grid);
+}
+#pnControls {
+  padding-bottom: 20px;
+}
+#pnControls .mono {
+  color: var(--muted);
+}
+#pnControls label {
+  font-size: 14px;
+  color: var(--fg);
+  margin: 0;
+}
+#pnControls output {
+  font: 500 15px var(--font-mono);
+  color: var(--accent);
+}
+#pnControls input {
+  width: 100%;
+  margin: 0;
+}
+#pnControls .pnLimits {
+  padding: 3px 0 16px;
+  border-bottom: 1px solid var(--grid);
+  font: 500 12px var(--font-mono);
+  color: var(--muted);
+}
+.pnPair {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pnPair button {
+  flex: 1;
+  padding: 10px 3px;
+  font-size: 13px;
+}
+.pnPair [aria-pressed="true"] {
+  background: var(--graphite);
+  color: #fffcf7;
+  border-bottom: 3px solid var(--orange);
+}
+#pnList button {
+  display: block;
+  text-align: left;
+  font: 500 13px var(--font-mono);
+  width: 100%;
+  padding: 10px;
+  background: none;
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+#pnList .connected {
+  color: var(--success);
+}
+#pnList button:hover {
+  background: var(--surface);
+}
+#pnCount {
+  font: 500 12px var(--font-mono);
+}
+#pnControls p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 18px 0;
+}
+#pnControls .wide {
+  font-size: 13px;
+}
+.pnBoard [data-pn] {
+  cursor: pointer;
+  touch-action: none;
+}
+.pnBoard [data-pn^="dial"] {
+  cursor: grab;
+}
+.pnBoard [data-pn]:focus-visible {
+  outline: 2px solid #0e5f87;
+}
+.pnBoard [data-pn]:hover {
+  filter: brightness(1.12);
+}
+.pnBoard [data-pn^="patch"]:hover {
+  filter: drop-shadow(0 0 3px #fcad30);
+}

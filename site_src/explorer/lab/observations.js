@@ -50,7 +50,7 @@ export function observe(state,l,result){
     const sign=Math.sign(diode["V (V)"]);
     const biasV=state.realistic&&V?sign*data(V)["V (V)"]:diode["V (V)"];
     const biasI=state.realistic&&A?sign*data(A)["I (A)"]:diode["I (A)"];
-    readings={"Diode voltage (V)":biasV,"Diode current (mA)":1000*biasI,...(sign<0?{"Reverse current (µA)":1e6*biasI}:{}),...readings};
+    readings={"Diode voltage (V)":biasV,"Diode current (mA)":1000*biasI,...(sign<0?{"Reverse current (µA)":1e6*biasI}:{"Forward current (mA)":1000*biasI}),...readings};
   }
   if (G && guided && find("dc")) {
     const [r, k] = G.p,

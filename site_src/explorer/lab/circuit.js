@@ -48,6 +48,8 @@ export function circuit(state, out, warnings) {
   const index = (a, s) => names.indexOf(net[a.id + s]);
   const on = new Set(),
     blown = new Set();
+  const trainerDiode = state.trainer && devices.find(a => a.type === "diode");
+  let junction = 0.62;
   const test = devices.find((a) => a.type === "multi" && [3, 4, 5].includes(a.p[0]));
   if (test && supplies.length) warnings.push("Remove supplies for resistance, diode or continuity tests.");
   // Real and imaginary halves of the AC nodal admittance matrix.
@@ -103,6 +105,7 @@ export function circuit(state, out, warnings) {
         r = t === "ac" ? 0.05 : w;
       }
       if (["key", "tap", "switch"].includes(t)) r = v ? 1e12 : 0.001;
+      if (state.trainer && t === "rheo") r += 150; // fixed protection in series with 100 Ω
       if (t === "gal"&&devices.some(a=>a.type==="bridge"))r+=2000; // bridge protects the null detector
       if (isAmmeter(t) || t === "tg") r = 0.01;
       if (t === "volt") r = 1e8;
@@ -163,6 +166,13 @@ export function circuit(state, out, warnings) {
         if (freq) warnings.push("Use DC to model diode bias.");
         r = on.has(a) ? 2 : 1e7;
         if (on.has(a)) e = t === "led" ? 1.8 : 0.65;
+        // Newton tangent to a silicon junction (nVT = 41 mV, Is = 1 nA)
+        // with a 1 MΩ leakage path, visible on the trainer's 100 µA range.
+        if (a === trainerDiode) {
+          const exponential = 1e-9 * Math.exp(Math.min(25, junction / 0.041));
+          r = 1 / (exponential / 0.041 + 1e-6);
+          e = junction - r * (exponential - 1e-9 + junction * 1e-6);
+        }
         if (v) {
           r = 1e12;
           e = 0;
@@ -215,7 +225,12 @@ export function circuit(state, out, warnings) {
       let data = { "V (V)": U, "I (A)": I };
       if(t==="fuse")data["Open fuse"]=+blown.has(a);
       if(t==="bulb"||t==="bell")data["Power (W)"]=Math.abs(U*I);
-      if (t === "diode" || t === "led") {
+      if (a === trainerDiode && !p) {
+        if (Math.abs(u - junction) > 1e-8) {
+          junction = Math.min(u, junction + 0.09);
+          changed = true;
+        }
+      } else if (t === "diode" || t === "led") {
         const forward = !p && u > (t === "led" ? 1.8 : 0.65);
         if (on.has(a) !== forward) {
           changed = true;

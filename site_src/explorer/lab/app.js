@@ -1,3 +1,4 @@
+import {setTrainer,trainerSetup,trainerProblem} from "./trainer.js";
 import {accessoryControls,nextWire,reverseLeads} from "./accessories.js";
 import {setupLightTools,onAxis} from "./light-tools.js";
 import {scene,overlay} from "./ray-view.js";
@@ -104,6 +105,8 @@ function checkpoint() {
   redo = [];
 }
 function restore(data, historyStep=false) {
+  trainer.clear();
+  if(view&&data.state.trainer)backToPlan();
   if(view && index!==data.index){scale(1);view.reset()}
   const keepFilter=historyStep&&guided===data.guided&&index===data.index;
   ({ state, index, guided } = data);
@@ -137,6 +140,7 @@ $("reset").onclick = () => {
 };
 $("free").onclick = () => {
   panel("guide");
+  if(state.trainer){checkpoint();delete state.trainer;trainer.clear()}
   guided = false;
   $("category").selectedIndex = 0;
   $("search").value="";
@@ -171,6 +175,7 @@ function backToPlan(){
 }
 $("dimension").onclick=async()=>{
  if(view){backToPlan();return}
+ if(state.trainer){checkpoint();delete state.trainer;trainer.clear();render()}
  const b=$("dimension");b.disabled=true;b.textContent="…";
  try{
    const module=await import("./space.js");
@@ -236,14 +241,14 @@ for(const [id,cls] of [["drawer","hideShelf"],["panelToggle","hideTools"]]){
   };
 }
 window.addEventListener("keydown",e=>{
-  if(e.key!=="/"||e.altKey||e.ctrlKey||e.metaKey||e.target.matches("textarea,input,select,[contenteditable]")||modal.open||spectator())return;
+  if(state.trainer||e.key!=="/"||e.altKey||e.ctrlKey||e.metaKey||e.target.matches("textarea,input,select,[contenteditable]")||modal.open||spectator())return;
   e.preventDefault();
   if($("drawer").getAttribute("aria-expanded")==="false")$("drawer").click();
   $("search").focus();$("search").select();
 });
 $("category").onchange = $("search").oninput = () => {shelf();markShelf()};
 function add(type, pos) {
-  if (!Object.hasOwn(gear, type)) return;
+  if (state.trainer||!Object.hasOwn(gear, type)) return;
   if(guided&&lesson().kind==="iv"&&isAmmeter(type)&&!pos){
     const existing=state.parts.find(a=>isAmmeter(a.type));
     if(existing){
@@ -276,6 +281,14 @@ $("items").ondragstart = (e) => e.dataTransfer.setData("text/plain", e.target.cl
 
 const bench = $("bench");
 const motion=benchMotion(bench,$("inspector"),()=>view,glass.position);
+const canTrain=()=>guided&&index===16&&!exam&&!room?.connected&&!assignment;
+const trainer=setTrainer({read:()=>state,checkpoint,render,update,notify,reset:()=>{
+  if(!canTrain())return;
+  checkpoint();
+  if(view)backToPlan();
+  trainer.clear();selected=pending=null;panel("guide");
+  trainerSetup(state);render();
+}});
 function localPoint(e){
  return new DOMPoint(e.clientX, e.clientY).matrixTransform(bench.getScreenCTM().inverse());
 }
@@ -306,6 +319,13 @@ function pins(a) {
 }
 function draw() {
   const faceData=measured(state,result.out);
+  $("pnStrip").hidden=!canTrain()||!!state.trainer;
+  trainer.show(!!state.trainer,prefs.current?result:{...result,flow:[]},plan);
+  if(state.trainer){
+    motion.cablesFor({parts:[],wires:[]},{});
+    glass.position();
+    return;
+  }
   const points = Object.fromEntries(state.parts.flatMap(pins).map((p) => [p.id, p]));
   const raysOn=prefs.rays!==false;
   let html=scene(result,state.parts,raysOn);
@@ -385,6 +405,7 @@ function operate(a,control,reverse){
 let drag;
 bench.onpointerdown = (e) => {
   if(e.button!==0||drag)return;
+  if(state.trainer)return trainer.down(e,localPoint(e));
   const wire=e.target.closest("[data-wire]");
   if(wire){
     e.preventDefault();
@@ -417,6 +438,7 @@ bench.onpointerdown = (e) => {
   $("right").scrollTop = 0;
 };
 bench.onpointermove = (e) => {
+  if(state.trainer)return trainer.move(e,localPoint(e));
   if(!drag)return;
   const pt=localPoint(e);
   if(drag.wire!=null){
@@ -449,6 +471,7 @@ bench.onpointermove = (e) => {
   update();
 };
 bench.onpointerup = bench.onpointercancel = e => {
+  if(state.trainer)return trainer.up();
   if(!drag)return;
   const d=drag;
   drag=null;
@@ -474,9 +497,11 @@ function activate(el) {
   render();
 }
 bench.onclick = (e) => {
+  if(state.trainer)return;
   if (e.target !== bench || !e.detail) activate(e.target);
 };
 bench.onkeydown = (e) => {
+  if(state.trainer)return trainer.keydown(e);
   const el = e.target.closest("[data-pin],[data-wire],[data-id]");
   if (!el) return;
   if (["Enter", " "].includes(e.key)) {
@@ -512,6 +537,18 @@ function inspect() {
   const a = current(),
     panel = $("inspector");
   panel.innerHTML = "";
+  if(state.trainer){
+    panel.innerHTML="<h2>Trainer controls</h2><p>Use the two toggles above the power switch to choose the meter ranges. The left dial sets the forward supply and the right dial sets the reverse supply.</p>";
+    for(const i of [5,2]){
+      const meter=state.parts[i];
+      const title=nameOf(meter.type).toLowerCase();
+      action(panel,"Read "+title,()=>magnify(meter,label(meter),result,state),"wide");
+      if(state.realistic)action(panel,(meter.zeroed?"Reset zero on ":"Calibrate ")+title,()=>{
+        checkpoint();meter.zeroed=!meter.zeroed;render();
+      },"wide");
+    }
+    return;
+  }
   if (!a){panel.textContent="Select equipment to adjust it.";return}
   const g = gear[a.type];
   panel.innerHTML = `<div class="row"><h2>${label(a)}</h2><button id="dismiss" aria-label="Deselect">✕</button></div>
@@ -623,6 +660,7 @@ function instructions(){
  if(exam){exam.save(state);exam.guide();return}
  guide({l:lesson(),state,result,plan,warning,guided,assigned:assignment,
    refine:kind=>{
+     if(state.trainer&&kind==="bias")return trainer.bias(!state.trainer.reverse);
      checkpoint();
      if(kind==="wire")nextWire(state);
      if(kind==="bias")reverseLeads(state,state.parts.find(a=>a.type==="diode"),true);
@@ -630,8 +668,8 @@ function instructions(){
      render();
    },
    add:type=>{add(type);panel("guide")},
-   example:()=>{checkpoint();const sample=layout(lesson());delete state.imageMark;Object.assign(state,{parts:sample.parts,wires:sample.wires});selected=pending=null;panel("guide");render()},
-   reset:$("reset").onclick,
+   example:()=>{if(state.trainer)return trainer.example();checkpoint();const sample=layout(lesson());delete state.imageMark;Object.assign(state,{parts:sample.parts,wires:sample.wires});selected=pending=null;panel("guide");render()},
+   reset:state.trainer?()=>trainer.wire(false):$("reset").onclick,
    openBook:()=>$("book").click(),
    recordViva:correct=>{checkpoint();state.viva={correct,tries:(state.viva?.tries||0)+1};render()}
  });
@@ -650,6 +688,12 @@ function update() {
   result = simulate(state);
   plan=guided?connections(state,lesson(),pending):{pins:[],wrong:[],missing:[]};
   warning=guided?check(state,lesson(),result,plan):result.warnings[0];
+  if(state.trainer){
+    const wrong=state.wires.slice(2).find(w=>plan.wrong.includes(w));
+    if(wrong)warning="Unplug the yellow lead and check the socket labels.";
+    else if(plan.needed.length)warning="Complete the patch leads using the list on the left.";
+    else warning=trainerProblem(state)||warning;
+  }
   markShelf();
   draw();
   const measuredData=measured(state,result.out),data=a=>measuredData[a.id]||{};
@@ -663,8 +707,14 @@ function update() {
       .join("");
   }
   readings=observe(state, guided?lesson():null,result);
+  const display = state.trainer ? {
+    "Supply (V)": state.parts[0].off ? 0 : state.parts[0].p[0],
+    "Diode voltage (V)": state.parts[0].off ? 0 : readings["Diode voltage (V)"],
+    ...(state.trainer.reverse ? {"Reverse current (µA)": state.parts[0].off ? 0 : readings["Diode current (mA)"] * 1000}
+      : {"Forward current (mA)": state.parts[0].off ? 0 : readings["Diode current (mA)"]}),
+  } : readings;
   $("values").innerHTML =
-    Object.entries(readings)
+    Object.entries(display)
       .slice(0, 3)
       .map(([k, v]) => `<div><span title="${k}">${k.split(" · ").at(-1)}</span><b class="${fmt(v).length>8?"longReading":""}">${fmt(v)}</b></div>`)
       .join("") || "Select an instrument to measure";
@@ -686,6 +736,9 @@ function update() {
   if (current() && !warning && !pending && innerWidth <= 860)
     $("tip").textContent = label(current()) + " · Edit settings below Equipment";
   if(state.rows.length>=500)$("tip").textContent="500 readings saved. Export the notebook before starting another series.";
+  if(state.trainer){
+    $("tip").textContent=trainer.pending?"Choose the other socket":warning||"Turn the "+(state.trainer.reverse?"right":"left")+" dial · Click a lead to unplug";
+  }
   $("tip").className = warning && !pending ? "warn" : "";
   $("record").disabled = spectator() || !Object.keys(readings).length || !!warning || state.rows.length>=500;
   lightTools.display();
@@ -747,7 +800,9 @@ function openWork(i,data=blank(i)){
 }
 function start(i,starred=false){
  const draft=read("draft-"+i,null);
- checkpoint();openWork(i,draft||(starred?layout(lessons[i]):blank(i)));
+ const useBoard=i===16&&!room?.connected&&!assignment&&!exam;
+ const setup=useBoard?trainerSetup(empty()):starred?layout(lessons[i]):blank(i);
+ checkpoint();openWork(i,draft||setup);
  if(draft&&(draft.rows.length||draft.notes))notify("Resumed your work");
  if(location.hash==="#starred")history.replaceState(null,"",location.pathname+location.search);
 }
@@ -881,6 +936,11 @@ if(draft?.state&&lessons[draft.index]){
 if(!assessment.resume())classwork.restore();
 
 function openStarred(){
+ if(location.hash==="#pn"&&!exam&&!assignment&&!room?.connected){
+   start(16,true);
+   history.replaceState(null,"",location.pathname+location.search);
+   return;
+ }
  if(location.hash==="#starred"&&!exam&&!assignment&&!room?.connected)dashboard(lesson(),start,true);
 }
 window.addEventListener("hashchange",openStarred);

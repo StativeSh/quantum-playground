@@ -1496,6 +1496,69 @@ def test_lab_starred_and_resume(browser):
     page.close()
 
 
+def test_lab_pn_trainer(browser):
+    page = lab_page(browser)
+    page.goto(PAGE + "lab/#pn")
+    page.wait_for_selector("#pnControls")
+    assert page.locator("#bench .meterNeedle").count() == 2
+    assert page.locator("#bench [data-pn^=dial]").count() == 2
+
+    def press(control):
+        page.click(f'#bench [data-pn="{control}"]')
+
+    for control in ("amps", "volts", "power"):
+        press(control)
+        assert page.is_disabled("#record")
+        press(control)
+        assert page.is_enabled("#record")
+
+    page.click("#pnClear")
+    assert page.is_disabled("#record")
+    press("1b")
+    press("0b")
+    assert "yellow" in page.inner_text("#tip")
+    page.click("#undo")
+    for pin in "1b 2a 3b 4a 4b 0b 5a 4a 5b 4b".split():
+        press(pin)
+    assert page.is_enabled("#record")
+    assert "5 fitted" in page.inner_text("#pnCount")
+
+    for reverse, settings in [(False, [0.4, 0.9, 3]), (True, [4, 12, 30])]:
+        if reverse:
+            page.click("#pnR")
+            assert "Reverse bias" in page.inner_text("#guideFigure")
+            assert "µA" in page.inner_text("#values")
+        currents = []
+        for value in settings:
+            page.eval_on_selector(
+                "#pnSet",
+                """(e,v)=>{e.value=v; e.dispatchEvent(new Event('input'));
+                   e.dispatchEvent(new Event('change'))}""",
+                value,
+            )
+            voltage, current = map(float, page.locator("#values b").all_text_contents()[1:])
+            assert (voltage < 0) == reverse
+            assert (current < 0) == reverse
+            currents.append(abs(current))
+            assert page.is_enabled("#record")
+            page.click("#record")
+        assert currents[0] < currents[1] < currents[2] < (100 if reverse else 10)
+    assert "6 / 6" in page.inner_text("#trialMeter")
+    page.click("#book")
+    for name, unit in [("Reverse", "µA"), ("Forward", "mA"), ("I–V", "mA")]:
+        page.locator("#graphPresets button", has_text=name).click()
+        assert unit in page.input_value("#y")
+    page.click("#close")
+    page.reload()
+    page.wait_for_selector("#pnControls")
+    assert page.input_value("#pnSet") == "30"
+    page.click("#pnLoose")
+    page.click("#pnReturn")
+    assert page.inner_text("#rowCount") == "6"
+    assert not page.all_errors
+    page.close()
+
+
 def test_lab_direct_controls_and_light(browser):
     page = lab_page(browser)
     controls = page.locator("#bench")

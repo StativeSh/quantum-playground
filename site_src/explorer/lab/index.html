@@ -33,6 +33,7 @@
 </header>
 <main class="wrap">
 <aside id="shelf" aria-label="Equipment">
+<section id="pnControls" hidden></section>
 <div class="row"><h2>Equipment <span id="count"></span></h2><button id="all" class="link">View all</button></div>
 <div class="findParts"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
 <input type="search" id="search" placeholder="Find equipment" aria-label="Search equipment" aria-keyshortcuts="/"><kbd>/</kbd></div>
@@ -65,6 +66,7 @@
 <div id="notice" role="status"></div>
 <div id="tip" role="status"></div>
 </div>
+<div id="pnStrip" hidden><span>PN junction · Component view</span><button id="pnReturn">Use diode trainer</button></div>
 <div id="lightStrip" hidden>
   <div id="opticStatus"></div>
   <div class="opticActions">

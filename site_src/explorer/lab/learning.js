@@ -120,7 +120,7 @@ export function progress(l,state){
    hint="Record the open-key deflection, then record a matched half deflection with the key closed.";
  }else if(l.kind==="iv"){
    count=[1,-1].reduce((n,sign)=>n+Math.min(3,[...unique].filter(s=>s.endsWith("/"+sign)).length),0);
-   hint="Record three supply settings in each bias direction. Reverse the diode only.";
+   hint=state.trainer?"Use three different dial settings in each bias direction.":"Record three supply settings in each bias direction. Reverse the diode only.";
  }else if(l.kind==="test")hint="Record both conducting and blocking behaviour.";
  else if(l.kind==="pair")hint="Record one series and one parallel arrangement.";
  else if(l.id===9)hint="Change the needle position for the second trial. Find the new I₁ before measuring again.";

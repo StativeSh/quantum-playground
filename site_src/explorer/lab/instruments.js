@@ -1,13 +1,13 @@
 import {isAmmeter,currentFactor} from "./equipment.js";
 // The solver remains ideal. Round on the instrument face only, and model a
 // repeatable zero error plus small observation-to-observation reading scatter.
-export function scaleSpec(a){
+export function scaleSpec(a,trainer){
  const [v]=a.p;
  return ({
    amp:["I (A)",v/50,0,v],
    milli:["I (mA)",v/50,0,v],
    micro:["I (µA)",v/50,0,v],
-   volt:["V (V)",v/50,0,v],
+   volt:["V (V)",v/(trainer?60:50),0,v],
    gal:["Deflection (div)",0.5,-30,30],
    gauge:["Diameter (mm)",0.01,0,5],
    vernier:["Opening (mm)",0.1,0,150],
@@ -27,7 +27,7 @@ export function scaleSpec(a){
  })[a.type];
 }
 export function indication(a,data,state){
- const spec=scaleSpec(a);
+ const spec=scaleSpec(a,state.trainer);
  if(!spec||data[spec[0]]==null)return null;
  const [key,step,min,max]=spec;
  const trueValue=data[key];

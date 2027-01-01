@@ -1,3 +1,4 @@
+import {leadList} from "./trainer-art.js";
 import {reference} from "./reference.js";
 import { $,action,read,write,content,show,modal,panel,notify } from "./ui.js";
 import {lessons,layout} from "./lessons.js";
@@ -111,11 +112,14 @@ export function guide({l,state,result,plan,warning,add,reset,refine,example,reco
  const step=plan.missing.length?0:warning?1:!ready?2:!state.viva?.correct?3:4;
  const steps=["Gather equipment","Set up","Take readings","Viva","Analyse results"];
  const next=plan.missing[0],kit=plan.missing.length?l.kit.map(nameOf).join(", "):l.kit.length+" items in place";
- const task=l.id===0?"Set the current with the rheostat. Record three voltage and current pairs for each wire, then plot V against I.":l.method;
+ const task=state.trainer?(state.trainer.reverse?
+   "Select 30 V and 100 µA. Turn the right dial and record three reverse readings. The notebook uses negative signs for reverse bias.":
+   "Select 3 V and 10 mA. Turn the left dial and record three readings, then switch to reverse bias.") : l.id===0?"Set the current with the rheostat. Record three voltage and current pairs for each wire, then plot V against I.":l.method;
  const copy=[kit,warning||"All connections and equipment are in place.",task,"Check your reasoning.",done?"Practical completed.":"Write a conclusion in your notebook."];
  const completed=done&&step===4;
+ const apparatus=state.trainer?"Silicon diode, two dual-range meters and five patch leads. The switch and series protection are built in.":l.kit.map(nameOf).join(", ");
  const peek=[
-   l.kit.map(nameOf).join(", "),
+   apparatus,
    "Arrange the apparatus as shown in the assembly reference below.",
    task,
    l.viva||"Answer a question about your observations.",
@@ -132,10 +136,10 @@ export function guide({l,state,result,plan,warning,add,reset,refine,example,reco
  <div id="figureSlot"></div>
  <div class="formula">${l.theory}</div>
  <div id="hints"></div>
- <details><summary>Assembly reference</summary><p>${l.kit.map(nameOf).join(", ")}</p><div id="wiring"></div></details>
+ <details><summary>Assembly reference</summary><p>${apparatus}</p><div id="wiring"></div></details>
  <details><summary>Precautions & sources of error</summary><p>${caution(l)}</p></details>
  <a class="hint" href="https://cbseacademic.nic.in/web_material/CurriculumMain27/SecPart2/${l.subject.split(" ")[0]}_SecP2_2026-27.pdf" target="_blank" rel="noopener">CBSE · 2026–27 ↗</a>`;
- reference($("figureSlot"),l,result);
+ reference($("figureSlot"),l,result,state.trainer);
  function preview(n){
    const peekOnly=n!==step;
    $("stepNumber").textContent=(peekOnly?"Preview ":completed?"Complete · ":"Step ")+(n+1)+" of 5";
@@ -159,7 +163,7 @@ export function guide({l,state,result,plan,warning,add,reset,refine,example,reco
 
  if(step===2){
    if(l.kind==="rho"&&count>=3)action($("step2"),"Change wire material",()=>refine("wire"),"wide").id="secondWire";
-   if(l.kind==="iv")action($("step2"),"Swap diode leads & meter",()=>refine("bias"),"wide").id="reverseBias";
+   if(l.kind==="iv")action($("step2"),state.trainer?(state.trainer.reverse?"Switch to forward bias":"Switch to reverse bias"):"Swap diode leads & meter",()=>refine("bias"),"wide").id="reverseBias";
    if(l.kind==="half"&&count===1&&state.parts.find(a=>a.type==="key")?.p[0])action($("step2"),"Close shunt key",()=>refine("shunt"),"wide").id="shuntKey";
  }
  if(step===3){
@@ -173,11 +177,11 @@ export function guide({l,state,result,plan,warning,add,reset,refine,example,reco
  const sample=layout(l);
  const pairs=plan.pairs.length?plan.pairs:sample.wires;
  const parts=plan.pairs.length?state.parts:sample.parts;
- $("wiring").innerHTML=pairs.map(pair=>"<p>"+pair.map(pin=>pinName(pin,parts)).join(" ↔ ")+"</p>").join("")||l.method;
+ $("wiring").innerHTML=state.trainer?leadList(state.trainer.reverse).map(([,,name])=>"<p>"+name+"</p>").join(""):pairs.map(pair=>"<p>"+pair.map(pin=>pinName(pin,parts)).join(" ↔ ")+"</p>").join("")||l.method;
  const hints=$("hints");
  const messages=[
   warning||hint,
-  plan.needed.length?"Follow the two lit terminals. A misplaced lead is marked in red.":l.method,
+  state.trainer?"Connect the current meter in series and the voltmeter across the diode. Use the patch list to fit individual leads.":plan.needed.length?"Follow the two lit terminals. A misplaced lead is marked in red.":l.method,
   "Open Assembly reference to compare your layout. Show setup loads an example. Undo restores your work."
  ];
  if(!completed){
@@ -189,6 +193,6 @@ export function guide({l,state,result,plan,warning,add,reset,refine,example,reco
    msg.className="guideHint";$("currentStep").append(msg);
  }
  if(!assigned)action(hints,"Show setup",example,"wide").id="example";
- if(state.parts.length)action(hints,"Start blank",reset,"wide").id="blank";
+ if(state.parts.length)action(hints,state.trainer?"Unplug all":"Start blank",reset,"wide").id="blank";
 }
 

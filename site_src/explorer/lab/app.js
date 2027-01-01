@@ -13,7 +13,7 @@ import {notebook} from "./notebook.js";
 import {read,write,modal,show,notify,content,initUI,panel,surface,action,storageWarning,fmt} from "./ui.js";
 import {connections} from "./connections.js";
 import {guide,dashboard,track} from "./guide.js";
-import {trial} from "./learning.js";
+import {trial,progress} from "./learning.js";
 import {observation} from "./chemistry.js";
 import {defs} from "./faces.js";
 import {measured,scaleSpec} from "./instruments.js";
@@ -143,12 +143,11 @@ $("free").onclick = () => {
 };
 $("guided").onclick = () => {
   if(!guided){
+    guided = true;
     $("category").selectedIndex=1;
     $("search").value="";
     shelf();
   }
-  guided = true;
-  $("all").hidden=false;
   panel("guide");render();
 };
 function scale(v) {
@@ -687,10 +686,20 @@ $("record").onclick = () => {
  checkpoint();
  delete state.comparison;
  state.trials??=state.rows.map(()=>null);
+ const before=guided&&!exam?progress(lesson(),state):null;
  state.trials.push(trial(guided?lesson():null,state,readings));
  state.rows.push({...readings});
  render();
- notify("Reading added to Notebook"+" · "+state.rows.length);
+ if(before&&!before.ready){
+   const after=progress(lesson(),state);
+   if(after.count===before.count){
+     notify("Reading saved · No new trial. "+after.hint);
+     return;
+   }
+   notify("Reading saved · "+after.count+" of "+after.need+" trials"+(after.ready?" · Ready for viva":""));
+   return;
+ }
+ notify("Reading added to Notebook · "+state.rows.length);
 };
 function blank(i){
  const l=lessons[i];

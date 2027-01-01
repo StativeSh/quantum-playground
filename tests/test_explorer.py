@@ -1367,6 +1367,12 @@ def test_lab_workspace(browser):
     page.click('[data-lesson="11"]')
     assert page.input_value("#search") == ""
     assert page.is_visible("#guideFigure .raySample svg")
+    page.click("#record")
+    assert "lens separation" in page.inner_text("#currentStep")
+    page.click("#record")
+    assert "No new trial" in page.inner_text("#notice")
+    assert "1 / 2" in page.inner_text("#trialMeter")
+    assert page.inner_text("#rowCount") == "2"
     page.click("#guideFigure")
     assert page.is_visible("#lightControls")
     assert not page.all_errors

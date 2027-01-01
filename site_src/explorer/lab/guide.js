@@ -127,7 +127,7 @@ export function guide({l,state,result,plan,warning,add,reset,refine,example,reco
  <p>${copy[step]}</p>
  <div id="step${step}"></div></div>
  <div id="previewStep" hidden><h2></h2><p></p><button class="link">Return to current step</button></div>
- <div id="trialMeter"><div class="row"><span>Readings</span><b>${count} / ${need}</b></div>
+ <div id="trialMeter"><div class="row"><span>Trials completed</span><b>${count} / ${need}</b></div>
  <div aria-hidden="true">${Array.from({length:need},(_,i)=>'<i class="'+(i<count?'filled':'')+'"></i>').join("")}</div></div>
  <div id="figureSlot"></div>
  <div class="formula">${l.theory}</div>
@@ -182,7 +182,9 @@ export function guide({l,state,result,plan,warning,add,reset,refine,example,reco
  ];
  if(!completed){
    const msg=document.createElement("p");msg.setAttribute("aria-live","polite");
-   let n=0;
+   const showNext=step===2&&count>0;
+   if(showNext)msg.textContent=hint;
+   let n=showNext?1:0;
    action($("hintSpot"),"Hint",()=>{msg.textContent=messages[n++%messages.length];if(n===3)el.querySelector("details").open=true},"link").id="hint";
    msg.className="guideHint";$("currentStep").append(msg);
  }

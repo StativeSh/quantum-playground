@@ -80,7 +80,7 @@ export function circuitSketch(id) {
 }
 const expand = `<svg viewBox="0 0 18 18" width="15" height="15" stroke="currentColor" fill="none" stroke-width="1.5"><path d="M7 3H3v4m8-4h4v4M3 11v4h4m4 0h4v-4"/></svg>`;
 export function reference(container, l, result) {
-  const optics = !!result.optics;
+  const optics = !!result.optics && !$("lightStrip").hidden && l.chapter === "Optics";
   const figure = optics ? diagram(result) : circuitSketch(l.id);
   if (!figure) return;
   const label = optics

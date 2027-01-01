@@ -1,3 +1,4 @@
+import {finishes} from "./finishes.js";
 import {intensity,wavelengthColor} from "./optics.js";
 // Lab-scale models in bench units. Local +Y points up, +Z towards the user.
 // The identity, electrical terminals and readings are shared with the 2D view.
@@ -20,7 +21,8 @@ export function release(group){
  });
  group.removeFromParent();
 }
-export function makeKit(){
+export function makeKit(tile){
+ const detail=finishes(tile);
  const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(1,24,16),round=new T.CylinderGeometry(1,1,1,28);
  const common=[cube,ball,round],materials=new Map();
  for(const geo of common)geo.userData.reuse=true;
@@ -28,14 +30,15 @@ export function makeKit(){
    if(typeof color!=="string")return color;
    const key=color+opacity;
    if(!materials.has(key)){
-     const paint=new T.MeshStandardMaterial({color,metalness:[steel,copper,brass].includes(color)?.4:.04,roughness:.49,transparent:opacity<1,opacity,depthWrite:opacity===1});
+     const metal=[steel,copper,brass].includes(color);
+     const paint=new T.MeshStandardMaterial({color,metalness:metal?.76:.04,roughness:metal?.23:color===glass?.085:color===black?.3:.44,transparent:opacity<1,opacity,depthWrite:opacity===1});
      paint.userData.reuse=true;
      materials.set(key,paint);
    }
    return materials.get(key);
  }
  function dispose(){
-   common.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
+   detail.dispose();common.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
  }
  function build(a,data,pins,focus,pending,lit,optics){
    const part=new T.Group(),type=a.type,def=gear[type],icon=def.icon;
@@ -86,12 +89,22 @@ export function makeKit(){
        });
      });
    }
+   const housing=(x,y,z,w,h,d,c,r=4)=>mesh(detail.casing(w,h,d,r),c,x,y,z);
+   const grip=(x,y,z,r,h,c,teeth=24)=>mesh(detail.knurl(teeth),c,x,y,z,r,h,r);
+   function screw(x,y,z){
+     drum(x,y,z,2.25,1.35,steel);
+     box(x,y+.75,z,3.7,.3,.55,black).rotation.y=(x+z)*.13;
+   }
    const base=(b=103,d=60,c=wood)=>{
-     box(0,4,0,b,8,d,c);
-     box(0,8,0,b-3,2,d-3,c);
+     housing(0,4.5,0,b,8.8,d,c===wood?detail.walnut:c,3);
    };
    const support=(height=60,x=0)=>{
-     drum(x,4,0,24,8,ink);
+     drum(x,2,0,24,4,black);
+     cone(x,6,0,19,24,5,ink);
+     drum(x,9,0,12,2,steel);
+     drum(x,14,0,7,10,black);
+     horizontal(x+9,14,0,2,12,brass);
+     horizontal(x+15,14,0,4,4,brass);
      drum(x,height/2,0,3,height,steel);
    };
    const horizontal=(x,y,z,r,L,c)=>{
@@ -111,15 +124,18 @@ export function makeKit(){
      box(0,2,0,118,1,86,white,.52);
    }
    if(["A","V","G"].includes(icon)){
-     pinHeight=18;
-     box(0,12,0,102,23,77,dark);
-     box(0,24,0,99,3,74,ink);
-     box(0,26,0,89,2,58,black);
-     flat(0,27.1,0,85,54,ctx=>{
+     pinHeight=27;
+     housing(0,11,0,106,21,81,black,9);
+     housing(0,22.5,0,104,6,79,ink,9);
+     housing(0,25.2,0,93,3,62,steel,6);
+     housing(0,26,0,90,3,59,black,5);
+     flat(0,27.6,0,85,54,ctx=>{
        ctx.fillStyle="#fff9df";ctx.fillRect(-43,-28,86,56);
        ctx.translate(0,21);
        const max=icon==="G"?30:v;
-       const fraction=icon==="G"?value/max:(2*value/max)-1;
+       ctx.strokeStyle="#a18d65";ctx.lineWidth=.48;
+       ctx.beginPath();ctx.arc(0,0,38,-pi/2-.84,-pi/2+.84);ctx.stroke();
+       ctx.beginPath();ctx.arc(0,0,45,-pi/2-.84,-pi/2+.84);ctx.stroke();
        ctx.lineWidth=.7;
        ctx.font="bold 5px sans-serif";ctx.textAlign="center";ctx.fillStyle=ink;
        const n=icon==="G"?120:50;
@@ -133,21 +149,45 @@ export function makeKit(){
          if(i%(icon==="G"?20:10)===0)ctx.fillText(fmt(icon==="G"?i/2-30:max*i/n),34*Math.sin(angle),2-34*Math.cos(angle),11);
        });
        ctx.font="bold 11px system-ui";ctx.fillText(icon==="A"?currentUnit(a.type):icon,0,-13);
-       ctx.rotate(.834*Math.max(-1,Math.min(1,fraction)));
-       ctx.fillStyle="#a42b21";ctx.fillRect(-.66,-42,1.32,42);
+       ctx.font="bold 3.2px sans-serif";ctx.fillText("CLASS  1.5     ⊥",0,-7);
      });
-     drum(0,28,21,4.2,2.8,ink);
-     repeat(4,i=>drum(i%2?45:-45,26,i<2?-32:32,2.1,2.3,steel));
+     const needle=new T.Group();
+     part.add(needle);part.userData.needle=needle;
+     needle.position.set(0,29.4,21);
+     const blade=box(0,0,-20,1.15,.6,48,"#ad281a");
+     needle.add(blade);blade.castShadow=false;
+     const balance=box(0,0,2,2.3,1.2,6,brass);
+     needle.add(balance);balance.castShadow=false;
+     drum(0,29.5,21,4.2,3.2,ink);
+     screw(0,31,21);
+     box(0,32.2,0,87,.65,55,glass,.085).castShadow=false;
+     display(0,25.75,35,43,6,icon==="G"?a.p[1]+" µA / div":"0 – "+v+" "+(icon==="A"?currentUnit(a.type):"V"),ink,white);
+     repeat(4,i=>screw(i%2?46:-46,26,i<2?-33:33));
    }else if(["dc","ac"].includes(type)||icon==="M"){
-     pinHeight=19;
-     box(0,16,0,106,31,73,icon==="M"?"#e69825":ink);
-     box(0,32,0,99,2,67,dark);
-     display(0,33.2,-14,82,23,icon==="M"?data.OL?"OL":fmt(value):a.off?"OFF":v.toFixed(1)+" V");
+     pinHeight=34;
+     housing(0,16,0,108,31,77,icon==="M"?"#e69825":ink,7);
+     housing(0,31,0,101,4,70,dark,5);
+     for(const side of [-1,1]){
+       screw(side*46,33,-30);
+       repeat(7,i=>box(side*54,18,-21+i*6,.7,15,2.8,black));
+     }
+     housing(0,33,-14,86,3,26,steel);
+     display(0,34.6,-14,82,23,icon==="M"?data.OL?"OL":fmt(value):a.off?"OFF":v.toFixed(1)+" V");
      const k=icon==="M"?"cycle":"knob";
      tag(drum(25,38,14,14,10,steel),k);
-     tag(drum(25,43,14,12,4,black),k);
-     const angle=icon==="M"?.66*v-1.8:v*.155-2.32;
-     tag(box(25+6*Math.sin(angle),45.5,14-6*Math.cos(angle),2,1,10,white),k).rotation.y=-angle;
+     tag(grip(25,42,14,12,9,black,30),k);
+     tag(drum(25,46.4,14,10,1,ink),k);
+     if(icon!=="M"){
+       flat(25,33.1,14,36,36,ctx=>{
+         ctx.fillStyle=white;
+         repeat(31,i=>{
+           ctx.save();ctx.rotate((i*9-135)*pi/180);
+           ctx.fillRect(-.35,-17,.7,i%5===0?3:1.5);ctx.restore();
+         });
+       });
+     }
+     const angle=icon==="M"?.66*v-1.8:(v*9-135)*pi/180;
+     tag(box(25+6*Math.sin(angle),47.2,14-6*Math.cos(angle),2,1,10,white),k).rotation.y=-angle;
      if(icon!=="M"){
        tag(box(-34,35,14,19,5,22,black),"power");
        tag(box(-34,38,14,16,6,19,red),"power").rotation.x=a.off?.13:-.13;
@@ -166,7 +206,12 @@ export function makeKit(){
      tag(box(-30+30*Math.cos(angle),22+30*Math.sin(angle),0,60,5,11,brass),"toggle").rotation.z=angle;
      const x=-30+60*Math.cos(angle);
      tag(drum(x,28+60*Math.sin(angle),0,7,10,black),"toggle");
-     tag(oval(x,34+60*Math.sin(angle),0,10,ink,5),"toggle");
+     tag(grip(x,34+60*Math.sin(angle),0,10,7,black),"toggle");
+     tag(drum(x,38+60*Math.sin(angle),0,8.8,1.8,ink),"toggle");
+     for(const side of [-1,1]){
+       box(side*37,10,9,7,2,26,brass).rotation.y=side*.65;
+       screw(side*43,9.5,-18);
+     }
      drum(0,10,18,3,3,v?red:teal);
    }else if(icon==="coil"||icon==="spring"){
      if(icon==="spring"){
@@ -185,7 +230,13 @@ export function makeKit(){
          const x=-40+.8*v;
          tag(box(x,45,0,6,10,7,brass),"slide");
          tag(box(x,55,0,14,16,23,black),"slide");
-         tag(drum(x,63,0,3,2,steel),"slide");
+         tag(grip(x,63,0,8,6,black),"slide");
+         tag(drum(x,66,0,4,1,brass),"slide");
+         for(const s of [-1,1]){
+           drum(s*45,43,0,3.6,18,steel);
+           screw(s*43,10,20);
+         }
+         display(0,9.3,22,46,9,"0 – 100 Ω",black,white);
        }
      }
    }else if(type==="bench"&&optics?.kind==="train"){
@@ -219,7 +270,19 @@ export function makeKit(){
      }
      if(type==="sono")tag(box(-37+(v-5)/145*80,14,0,6,16,32,brass),"slide");
      if(["bridge","pot"].includes(type)){
-        tag(box(v-50,18,0,4,5,30,steel),"slide");tag(drum(v-50,27,-4,6,18,ink),"slide");
+        const pos=v-50;
+        for(const sign of [-1,1]){
+          box(sign*50,9.6,17,7,1.6,21,brass);
+          screw(sign*50,18,8);
+        }
+        tag(box(pos,18,-1,3.5,4,21,steel),"slide");
+        tag(cone(pos,18,8,2.4,.65,5,brass),"slide");
+        tag(grip(pos,27,-4,6,17,ink),"slide");
+        tag(drum(pos,36,-4,5.8,2,brass),"slide");
+        tag(drum(pos,37,-4,3.6,2,black),"slide");
+        tag(box(pos,20.2,-3,.8,.45,17,red),"slide");
+        tag(box(0,10,-7,100,4,16,ink,0),"slide").visible=false;
+        display(0,9.2,-21,55,7,type==="bridge"?"METRE BRIDGE":"POTENTIOMETER",ink,white);
      }
    }else if(icon==="bulb"||icon==="led"){
      const b=brightness(a,data);
@@ -252,12 +315,15 @@ export function makeKit(){
      }
    }else if(icon==="box"){
      base(112,65);
-     box(0,20,0,104,23,61,wood);box(0,32,0,103,4,58,ink);
+     pinHeight=33;
+     housing(0,20,0,110,23,62,detail.walnut);
+     housing(0,32,0,103,4,58,ink);
+     for(const x of [-46,46])screw(x,34,-23);
      display(0,34.5,-19,66,13,fmt(v)+" Ω");
      decades.forEach((place,i)=>{
        const x=(i-2)*20,k="decade-"+place,d=digit(v,place),angle=(d*30-135)*pi/180;
        tag(drum(x,37,2,9,6,steel),k);
-       tag(drum(x,43,2,8,8,black),k);
+       tag(grip(x,43,2,8,8,black,18),k);
        tag(box(x+6*Math.sin(angle),47.5,2-6*Math.cos(angle),1.2,1,3,white),k).rotation.y=-angle;
        tag(display(x,47.6,2,8,8,d,black,white),k);
        tag(display(x,34.5,18,15,7,["10k","1k","100","10","1"][i],ink,white),k);
@@ -303,8 +369,9 @@ export function makeKit(){
    }else if(type==="needle"){
       support(34);drum(0,35,0,7,14,ink);drum(0,47,0,1.5,22,steel);oval(0,58,0,4.6,red);
    }else if(["convex","concave","cm","vm","plane"].includes(icon)){
-      support(45);
-      if(["convex","concave"].includes(icon)){
+      support(24);
+      const lens=["convex","concave"].includes(icon);
+      if(lens){
         const points=[];
         repeat(19,i=>{
           const r=i*35/18;
@@ -312,7 +379,9 @@ export function makeKit(){
           points.push(new T.Vector2(r,y));
         });
         points.push(...[...points].reverse().map(p=>new T.Vector2(p.x,-p.y)));
-        mesh(new T.LatheGeometry(points,40),glass,0,58,0,1,1,1,.65).rotation.z=pi/2;
+        const crystal=new T.MeshPhysicalMaterial({color:"#96d9e6",transparent:true,opacity:.37,depthWrite:false,roughness:.08,clearcoat:1,clearcoatRoughness:.035,side:T.DoubleSide});
+        const lensBody=mesh(new T.LatheGeometry(points,64),crystal,0,58,0);
+        lensBody.rotation.z=pi/2;lensBody.castShadow=false;
       }else{
         const surface=new T.PlaneGeometry(72,72,28,28);
         const pos=surface.getAttribute("position");
@@ -324,7 +393,19 @@ export function makeKit(){
         const mat=new T.MeshStandardMaterial({color:"#bfd5e1",side:T.DoubleSide,roughness:.13,metalness:.45});
         mesh(surface,mat,0,58,0).rotation.y=-pi/2;
       }
-      mesh(new T.TorusGeometry(35,2,8,48),ink,0,58,0).rotation.y=pi/2;
+      if(lens){
+        const rim=icon==="convex"?3:8;
+        for(const side of [-1,1]){
+          mesh(new T.TorusGeometry(35,1.6,8,64),black,side*rim,58,0).rotation.y=pi/2;
+          mesh(new T.TorusGeometry(35,.65,8,64),brass,side*(rim+1.4),58,0).rotation.y=pi/2;
+        }
+        const collar=mesh(new T.CylinderGeometry(36.4,36.4,2*rim,64,1,true),ink,0,58,0);
+        collar.rotation.z=pi/2;
+      }else{
+        for(const sign of [-1,1]){
+           box(0,58+sign*36,0,4,2,74,ink);box(0,58,sign*36,4,72,2,ink);
+        }
+      }
    }else if(type==="board"){
      box(0,4,0,116,8,78,wood);box(0,8.4,0,107,1,70,white);
      for(const x of [-44,44])for(const z of [-28,28])drum(x,11,z,3,5,brass);
@@ -513,16 +594,20 @@ export function makeKit(){
        box(Math.sin(a)*20,64,Math.cos(a)*20,.7,1,4,white).rotation.y=a;
      });
      drum(0,70,0,7,15,brass);
-   }else if(type==="pins"||type==="jockey"){
-      const count=type==="pins"?4:1;
-      repeat(count,i=>{
-        const x=count===1?0:i*12-20;
+   }else if(type==="jockey"){
+      const axis=40*pi/180;
+      const shaft=(z,r,h,c,ridged=false)=>{
+        const shape=ridged?grip:drum;
+        const piece=shape(-Math.sin(axis)*z,10,Math.cos(axis)*z,r,h,c);
+        piece.rotation.order="YXZ";piece.rotation.y=-axis;piece.rotation.x=pi/2;
+      };
+      shaft(24,1.6,26,steel);shaft(4,6,19,brass);
+      shaft(-20,9.8,31,black,true);shaft(-6,10,3,ink);
+   }else if(type==="pins"){
+      repeat(4,i=>{
+        const x=i*12-20;
         box(x,3,0,2,2,74,steel);
-        if(type==="pins")oval(x,4,-35,4,i%2?red:teal);
-        else{
-          box(0,9,-16,15,14,41,ink);
-          box(0,9,6,16,15,5,brass);
-        }
+        oval(x,4,-35,4,i%2?red:teal);
       });
    }else if(["stand","elastic","needle"].includes(icon)){
       support(81);
@@ -546,12 +631,14 @@ export function makeKit(){
       const x=p.x-a.x,z=p.y-a.y,y=pinHeight;
       const on=p.id===pending,color=on?teal:p.name.includes("−")?dark:red;
       if(lit.includes(p.id))drum(x,y-5,z,12,4,teal);
-      const lead=drum(x,y/2,z,6,y,brass);
-      const socket=drum(x,y,z,8,8,color);
-      const end=drum(x,y+5,z,4,3,steel);
-      for(const obj of [lead,socket,end])obj.userData.pin=p.id;
+      const lead=drum(x,y/2,z,5.7,y,brass);
+      const ring=drum(x,y+1,z,8.5,2,steel);
+      const socket=grip(x,y+5,z,7.7,7,color,18);
+      const end=drum(x,y+9,z,4.4,2,brass);
+      const bore=drum(x,y+10,z,3,1,black);
+      for(const obj of [lead,ring,socket,end,bore])obj.userData.pin=p.id;
    }
-   part.userData.pinHeight=pinHeight+7;
+   part.userData.pinHeight=pinHeight+11;
    return part;
  }
  return {build,dispose};

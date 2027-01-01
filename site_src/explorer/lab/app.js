@@ -1,7 +1,8 @@
 import {accessoryControls,nextWire,reverseLeads} from "./accessories.js";
 import {setupLightTools,onAxis} from "./light-tools.js";
 import {scene,overlay} from "./ray-view.js";
-import {route} from "./leads.js";
+import {benchMotion,leadPath} from "./motion.js";
+import {startTurn,turnKnob,touchBridge} from "./controls.js";
 import {setValue,adjust,isSupply,isButton,press} from "./controls.js";
 import {magnifier} from "./magnifier.js";
 import {bindStar,practicalIndex} from "./stars.js";
@@ -103,6 +104,7 @@ function checkpoint() {
   redo = [];
 }
 function restore(data, historyStep=false) {
+  if(view && index!==data.index){scale(1);view.reset()}
   const keepFilter=historyStep&&guided===data.guided&&index===data.index;
   ({ state, index, guided } = data);
   selected = pending = null;
@@ -165,7 +167,7 @@ function backToPlan(){
   view?.dispose();view=null;
   $("space").hidden=true;$("viewport").hidden=false;$("dimension").textContent="3D";
   $("dimension").setAttribute("aria-pressed","false");
-  update();
+  inspect();update();
 }
 $("dimension").onclick=async()=>{
  if(view){backToPlan();return}
@@ -174,13 +176,14 @@ $("dimension").onclick=async()=>{
    const module=await import("./space.js");
    $("space").hidden=false;$("viewport").hidden=true;
    view=module.createSpace($("space"),tile,{
-    pins,scale,checkpoint,update,add,render,connect,snap:a=>onAxis(a,state.parts,prefs),selected:current,paintLens:glass.render3D,
+    pull:motion.pull,drop:motion.drop,turn:(a,...args)=>{turnKnob(a,...args);inspect()},
+    pins,scale,checkpoint,update,add,render,connect,snap:a=>{onAxis(a,state.parts,prefs);touchBridge(a,state.parts)},selected:current,paintLens:glass.render3D,
     select:id=>{selected=id;pending=null;panel(id==null?"guide":"inspector");render()},
     disconnect:i=>{checkpoint();state.wires.splice(i,1);render()},
     operate,adjust:(a,...args)=>{adjust(a,...args);inspect()},
     lost:()=>{backToPlan();notify("3D context lost. Your bench is safe in 2D.")}
    });
-   b.textContent="2D";b.setAttribute("aria-pressed","true");view.zoom(zoom);update();
+   b.textContent="2D";b.setAttribute("aria-pressed","true");view.zoom(zoom);inspect();update();
    notify("Drag the table to orbit. Shift-drag to pan. Tap the zoom percentage to reset.");
  }catch(e){
    console.warn("3D view unavailable",e);
@@ -272,6 +275,7 @@ $("items").onclick = (e) => {
 $("items").ondragstart = (e) => e.dataTransfer.setData("text/plain", e.target.closest("button").dataset.part);
 
 const bench = $("bench");
+const motion=benchMotion(bench,$("inspector"),()=>view,glass.position);
 function localPoint(e){
  return new DOMPoint(e.clientX, e.clientY).matrixTransform(bench.getScreenCTM().inverse());
 }
@@ -308,22 +312,22 @@ function draw() {
   if (!state.parts.length)
     html +=
       '<text x="400" y="300" text-anchor="middle" fill="var(--muted)" font-size="20">Choose equipment to begin</text>';
-  const routes=[];
+  const cables=motion.cablesFor(state,points);
   state.wires.forEach(([u, v], i) => {
     const a = points[u],
       b = points[v];
     const color = a.name === "−" && b.name === "−" ? "#546b80" : "#df5749";
-    const [p,q]=route(a,b,state.parts);routes.push([p,q]);
-    const d=`M${a.x} ${a.y} C${p.x} ${p.y} ${q.x} ${q.y} ${b.x} ${b.y}`;
+    const d=leadPath(cables[i].points);
     const amps=result.flow[i]||0;
     const wrong=guided&&!exam&&plan.wrong.includes(state.wires[i]);
     const moving=prefs.current&&Math.abs(amps)>1e-7&&!result.warnings.some(w=>w.includes("Short circuit"));
     const ac=state.parts.some(p=>p.type==="ac"&&!p.off);
-    html += `<g data-wire="${i}" role="button" tabindex="0" aria-label="Remove lead ${i+1}" style="cursor:pointer">
-     <title>Remove lead · ${fmt(Math.abs(amps))} A</title>
+    html += `<g data-wire="${i}" role="button" tabindex="0" aria-label="Remove lead ${i+1}" style="cursor:grab">
+     <title>Drag to flex · Click to remove · ${fmt(Math.abs(amps))} A</title>
      <path d="${d}" fill="none" stroke="transparent" stroke-width="16"/>
      <path d="${d}" fill="none" stroke="${wrong?"#a0171b":"#30201644"}" stroke-width="${wrong?10:7}"/>
-     <path d="${d}" fill="none" stroke="${wrong?"#ff8681":color}" stroke-width="5"/>
+     <path d="${d}" fill="none" stroke="${wrong?"#ff8681":color}" stroke-width="5.7"/>
+     <path d="${d}" fill="none" stroke="#ffffff4d" stroke-width="1.3" transform="translate(0 -1.5)"/>
      ${moving?`<path class="current" style="animation-direction:${ac?"alternate":amps<0?"reverse":"normal"};animation-duration:${Math.max(.38,1.4/(1+Math.abs(amps)))}s" d="${d}" fill="none" stroke="${wrong?"#ffdad4":"#fff6c8"}" stroke-width="2.3" stroke-linecap="round" stroke-dasharray="5 20"/>`:""}</g>`;
   });
   for (const a of state.parts) {
@@ -356,7 +360,7 @@ function draw() {
     }
   bench.innerHTML = `<g id="benchScene">${html}</g>`;
   glass.position();
-  if(view)view.refresh(state,raysOn?result:{...result,lines:[]},selected,pending,guided&&!exam?plan.pins:[],zoom,prefs.current,routes);
+  if(view)view.refresh(state,raysOn?result:{...result,lines:[]},selected,pending,guided&&!exam?plan.pins:[],zoom,prefs.current,cables.map(w=>w.points));
 }
 function connect(pin) {
   if (state.wires.length>=240){notify("Maximum of 240 leads.");return}
@@ -381,6 +385,13 @@ function operate(a,control,reverse){
 let drag;
 bench.onpointerdown = (e) => {
   if(e.button!==0||drag)return;
+  const wire=e.target.closest("[data-wire]");
+  if(wire){
+    e.preventDefault();
+    drag={wire:+wire.dataset.wire,origin:localPoint(e)};
+    bench.setPointerCapture(e.pointerId);
+    return;
+  }
   const target = e.target.closest("[data-id]");
   if (!target) {
     if (e.target === bench || e.target.id==="benchScene") {
@@ -396,16 +407,29 @@ bench.onpointerdown = (e) => {
     p = point(e);
   const control=e.target.closest("[data-control]")?.dataset.control;
   panel("inspector");
-  if(isButton(control))return operate(a,control,e.shiftKey);
-  if(result.optics?.secondary===a&&a.parked||result.optics?.returning&&a.type==="screen"){render();return}
   const origin=localPoint(e);
-  drag = {dx:a.x-p.x,dy:a.y-p.y,moved:false,control,origin,startValue:a.p[0]};
+  const turn=startTurn(a,control,origin.x,origin.y);
+  if(isButton(control)&&!turn)return operate(a,control,e.shiftKey);
+  if(result.optics?.secondary===a&&a.parked||result.optics?.returning&&a.type==="screen"){render();return}
+  drag = {turn,reverse:e.shiftKey,dx:a.x-p.x,dy:a.y-p.y,moved:false,control,origin,startValue:a.p[0]};
   bench.setPointerCapture(e.pointerId);
   render();
   $("right").scrollTop = 0;
 };
 bench.onpointermove = (e) => {
-  if (!drag||!current()) return;
+  if(!drag)return;
+  const pt=localPoint(e);
+  if(drag.wire!=null){
+    if(!drag.moved){
+      if(Math.hypot(pt.x-drag.origin.x,pt.y-drag.origin.y)<4)return;
+      drag.moved=true;
+      motion.pull(drag.wire,drag.origin.x,drag.origin.y);
+    }
+    motion.pull(drag.wire,pt.x,pt.y);
+    return;
+  }
+  if(!current())return;
+  if(drag.turn&&!drag.moved&&Math.hypot(pt.x-drag.origin.x,pt.y-drag.origin.y)<2)return;
   if (!drag.moved) {
     checkpoint();
     drag.moved = true;
@@ -413,21 +437,28 @@ bench.onpointermove = (e) => {
   const a = current(),
     p = point(e);
   if(drag.control){
-    const pt=localPoint(e),angle=a.rotation*Math.PI/180;
+    const angle=a.rotation*Math.PI/180;
     const dx=pt.x-drag.origin.x,dy=pt.y-drag.origin.y;
-    adjust(a,drag.control,drag.startValue,dx*Math.cos(angle)+dy*Math.sin(angle),dy,e.shiftKey);
+    if(drag.turn)turnKnob(a,drag.turn,pt.x,pt.y,dy,e.shiftKey);
+    else adjust(a,drag.control,drag.startValue,dx*Math.cos(angle)+dy*Math.sin(angle),dy,e.shiftKey);
     inspect();update();return;
   }
   a.x = Math.max(65, Math.min(735, p.x + drag.dx));
   a.y = Math.max(64, Math.min(535, p.y + drag.dy));
-  if(!e.altKey)onAxis(a,state.parts,prefs);
+  if(!e.altKey){onAxis(a,state.parts,prefs);touchBridge(a,state.parts)}
   update();
 };
-bench.onpointerup = bench.onpointercancel = () => {
-  if (drag) {
-    drag = null;
-    render();
+bench.onpointerup = bench.onpointercancel = e => {
+  if(!drag)return;
+  const d=drag;
+  drag=null;
+  if(d.wire!=null){
+    motion.drop();
+    if(!d.moved&&e.type==="pointerup"){checkpoint();state.wires.splice(d.wire,1);render()}
+    return;
   }
+  if(d.turn?.place&&!d.moved&&e.type==="pointerup")return operate(current(),d.control,d.reverse);
+  render();
 };
 function activate(el) {
   const d = el.closest("[data-pin],[data-wire],[data-id]")?.dataset;
@@ -486,6 +517,7 @@ function inspect() {
   panel.innerHTML = `<div class="row"><h2>${label(a)}</h2><button id="dismiss" aria-label="Deselect">✕</button></div>
   <div class="instrumentCard"><svg viewBox="-75 -48 150 96" aria-hidden="true"></svg><p>${g.description}</p></div>
   <div id="outputs"></div>`;
+  if(view)action(panel,"Centre & zoom",()=>view.focus(a.id),"wide").id="inspect3D";
   if(isSupply(a)){
     const btn=action(panel,a.off?"Turn power on":"Turn power off",()=>operate(a,"power"),"wide");
     btn.id="powerToggle";btn.setAttribute("aria-pressed",String(!a.off));
@@ -636,6 +668,7 @@ function update() {
       .slice(0, 3)
       .map(([k, v]) => `<div><span title="${k}">${k.split(" · ").at(-1)}</span><b class="${fmt(v).length>8?"longReading":""}">${fmt(v)}</b></div>`)
       .join("") || "Select an instrument to measure";
+  motion.bind(state,measuredData,selected);
   $("readingTotal").textContent=state.rows.length+" saved";
   $("signal").classList.toggle("standby",!!warning);
   $("signalLabel").textContent=warning?"Setup":"Live";
@@ -644,7 +677,7 @@ function update() {
     $("category").title = "Choose For this experiment to filter equipment";
   $("tip").textContent = pending
     ? "Choose another terminal to connect"
-    : (exam&&warning?"Check your setup before recording.":warning) || (view?"Drag the table to orbit · Select terminals to wire":"Drag to move · Select terminals to wire · Tap a part for controls");
+    : (exam&&warning?"Check your setup before recording.":warning) || (view?"Drag the table to orbit · Select a part to zoom in":"Drag equipment or leads · Select two terminals to wire");
   if(result.optics&&!warning&&!pending&&!exam){
     $("tip").textContent=view?"Drag the table to orbit · Select a part for controls":
       result.optics.p?"Change incidence in Ray diagram or select the glass":
@@ -719,7 +752,7 @@ function start(i,starred=false){
  if(location.hash==="#starred")history.replaceState(null,"",location.pathname+location.search);
 }
 function cleanHistory(){
- undo=[];redo=[];drag=null;
+ motion.drop();undo=[];redo=[];drag=null;
 }
 let previous;
 const spectator=()=>!!room?.connected&&!room.driver;

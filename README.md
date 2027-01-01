@@ -44,8 +44,12 @@ For local development run `python -m http.server 3000 --directory site_src` and 
   full inventory and press `/` to search. Collapse either side panel for more bench space.
   Progress depends on the settings you vary and the readings you collect.
 - **Free lab** keeps the current apparatus. Drag equipment, connect two terminals, turn a
-  supply on, drag the voltage knob or slide a contact. Select a lead to remove it. Use **3D**
-  for the same bench with a movable camera on devices with WebGL 2.
+  supply on, turn the rim of a voltage or resistance dial, or drag its centre vertically.
+  Drag the jockey along the bridge and hold Shift for fine control. A loose jockey also
+  adjusts the bridge when its tip touches the wire. Drag a lead to flex it or click to remove it.
+  Meter needles take a moment to settle. Recorded values use the instrument reading directly.
+  In **3D** on WebGL 2 devices, select an instrument and choose **Centre & zoom** in Controls.
+  Click the zoom percentage to reset the camera.
 - **Measurements** can include finite scale divisions, zero error and small reading variations.
   Turn these on in **Bench settings**. Press `M` for the magnifying glass and `[` or `]` to
   change its power. Select a meter to practise reading the scale and applying zero correction.

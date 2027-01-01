@@ -1379,6 +1379,78 @@ def test_lab_workspace(browser):
     page.close()
 
 
+def test_lab_instrument_motion(browser):
+    page = lab_page(browser)
+    page.emulate_media(reduced_motion="no-preference")
+    # Test the damped movement at deterministic times, including overshoot.
+    samples = page.evaluate("""async () => {
+        const {advanceMeter}=await import("./motion.js");
+        let m={position:0,velocity:0,target:30};
+        return [.05,.21,1].map(dt=>{advanceMeter(m,dt);return m.position});
+    }""")
+    assert 0 < samples[0] < 30 < samples[1]
+    assert samples[-1] == 30
+    needle = page.locator('#bench [data-id="2"] .meterNeedle')
+    original = needle.get_attribute("transform")
+    page.locator('#bench [data-control="power"]').click()
+    page.wait_for_function("""() => document.querySelector('#bench [data-id="2"] .meterNeedle')
+        .getAttribute("transform").endsWith("rotate(-48)")""")
+    assert needle.get_attribute("transform") != original
+    page.click("#undo")
+
+    def point(x, y):
+        return page.locator("#bench").evaluate("""(b,p)=>{
+            const q=new DOMPoint(...p).matrixTransform(b.getScreenCTM());
+            return [q.x,q.y];
+        }""", [x, y])
+
+    # Turn the supply clockwise through a quarter revolution at its rim.
+    page.mouse.move(*point(181, 116))
+    page.mouse.down()
+    for xy in [(188, 119), (191, 126)]:
+        page.mouse.move(*point(*xy))
+    page.mouse.up()
+    voltage = float(page.input_value('#inspector [data-setting="0"]'))
+    assert 15 < voltage < 17
+    page.click("#undo")
+    assert "6.0 V" in page.text_content('#bench [data-id="0"]')
+
+    lead = page.locator('#bench [data-wire="0"] path').first
+    rest = lead.get_attribute("d")
+    count = page.locator("#bench [data-wire]").count()
+    x, y = lead.evaluate("""p=>{
+        const q=p.getPointAtLength(p.getTotalLength()/2).matrixTransform(p.getScreenCTM());
+        return [q.x,q.y];
+    }""")
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y + 45, steps=3)
+    page.wait_for_function("""d=>document.querySelector('#bench [data-wire="0"] path')
+        .getAttribute('d')!==d""", arg=rest, timeout=5000)
+    assert lead.get_attribute("d") != rest
+    page.mouse.up()
+    assert page.locator("#bench [data-wire]").count() == count
+    page.wait_for_function("""d=>document.querySelector('#bench [data-wire="0"] path')
+        .getAttribute('d')===d""", arg=rest, timeout=5000)
+    page.mouse.click(x, y)
+    assert page.locator("#bench [data-wire]").count() == count - 1
+
+    choose_practical(page, 1)
+    # Bring the loose jockey tip onto the 70 cm mark.
+    page.mouse.move(*point(594, 430))
+    page.mouse.down()
+    page.mouse.move(*point(428, 437), steps=4)
+    page.mouse.up()
+    contact = page.evaluate("""() => JSON.parse(localStorage.getItem('qplay.lab.draft'))
+        .state.parts.find(a=>a.type==='bridge').p[0]""")
+    assert contact == pytest.approx(70, abs=1.5)
+    assert page.is_disabled("#record")
+    page.click("#undo")
+    assert page.is_enabled("#record")
+    assert not page.all_errors
+    page.close()
+
+
 def test_lab_starred_and_resume(browser):
     page = lab_page(browser)
     page.click("#record")

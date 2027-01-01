@@ -101,7 +101,7 @@ export function guide({l,state,result,plan,warning,add,reset,refine,example,reco
  const el=$("guide");
  const open=el.querySelector("details")?.open;
  if(!guided){
-  el.innerHTML=`<h2>Free lab</h2><p>Choose equipment, then drag it into position. Select two terminals to add a lead. Tap a lead to disconnect it.</p>
+  el.innerHTML=`<h2>Free lab</h2><p>Choose equipment, then drag it into position. Select two terminals to add a lead. Drag a lead to flex it. Click it to disconnect.</p>
   <p>Select a part for its controls. Drag a slider or a supply knob directly on the bench. Use arrow keys for fine position adjustments.</p>
   <p>Optics use 6 units per cm. Place objects to the left and align centres horizontally.</p>`;
   action(el,"Start with a blank bench",reset,"wide").id="blank";

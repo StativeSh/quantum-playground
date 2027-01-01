@@ -20,7 +20,12 @@ export function leadList(rev) {
     ["5b", lo, "V −  →  " + (rev ? "A" : "K")],
   ];
 }
-function meter(x, current, high) {
+export function trainerMeter(a, angle) {
+  const current = a.type !== "volt";
+  const high = current ? a.type === "micro" : a.p[0] === 30;
+  return `<svg class="meterPractice" viewBox="-110 117 224 182">${meter(0, current, high, angle)}</svg>`;
+}
+function meter(x, current, high, needle = -48) {
   const n = current ? 50 : 60,
     max = current ? 10 : 3;
   const ticks = range(n + 1, (i) => {
@@ -28,7 +33,7 @@ function meter(x, current, high) {
       rad = (angle * Math.PI) / 180;
     const label = (v, r, color) => face(r * Math.sin(rad), 119 - r * Math.cos(rad) + 3, v, 9.5, color);
     return (
-      `<g transform="translate(0 119) rotate(${angle})">${path("M0 -101V" + (i % 10 ? (i % 5 ? -94 : -90) : -87), dark, i % 5 ? 0.74 : 1.25)}</g>` +
+      `<g class="pnTick" transform="translate(0 119) rotate(${angle})">${path("M0 -101V" + (i % 10 ? (i % 5 ? -94 : -90) : -87), dark, i % 5 ? 0.74 : 1.25)}</g>` +
       (i % 10
         ? ""
         : label((max * i) / n, 110, high ? "#686972" : dark) +
@@ -44,7 +49,7 @@ function meter(x, current, high) {
  ${face(0, 91, current ? "mA / µA" : "V", current ? 17 : 21)}
  ${face(-72, 110, current ? "I    ⎓" : "V    ⎓", 10, "#5c626b")}
  ${face(75, 110, "1.5   ⊥", 9, "#5c626b")}
- <g transform="translate(0 119) scale(2.19) translate(0 -22)"><g class="meterNeedle" transform="translate(0 22) rotate(-48)">
+ <g transform="translate(0 119) scale(2.19) translate(0 -22)"><g class="meterNeedle" transform="translate(0 22) rotate(${needle})">
  ${path("M.6 0V-46", "#37271d40", 1.4)}${path("M0 0V-46", "#c12d1e", 0.87)}</g></g>
  ${box(-100, 118, 200, 47, "url(#steel)")}${box(-99, 119, 198, 45, "url(#pnCross)", 2)}
  ${disc(0, 141, 15, "#787f85")}${disc(0, 141, 12, ebony)}${path("M-8 139L8 143", "#939499", 3)}

@@ -1552,6 +1552,23 @@ def test_lab_pn_trainer(browser):
     page.reload()
     page.wait_for_selector("#pnControls")
     assert page.input_value("#pnSet") == "30"
+    page.click("#options")
+    page.check("#pref-realistic")
+    page.click("#close")
+    page.eval_on_selector(
+        "#pnSet",
+        """e=>{e.value=4.5; e.dispatchEvent(new Event('input'));
+           e.dispatchEvent(new Event('change'))}""",
+    )
+    page.click('[data-panel="inspector"]')
+    page.get_by_text("Calibrate voltmeter", exact=True).click()
+    page.get_by_text("Read voltmeter", exact=True).click()
+    assert page.locator(".meterPractice .pnTick").count() == 61
+    assert "Least count · 0.5" in page.inner_text("#content")
+    page.fill("#readScale", "4.5")
+    page.click("#testReading")
+    assert "Correct" in page.inner_text("#readResult")
+    page.click("#close")
     page.click("#pnLoose")
     page.click("#pnReturn")
     assert page.inner_text("#rowCount") == "6"

@@ -1,6 +1,5 @@
-import { $, tr, fmt, show, content, modal, action, write } from "./ui.js";
-import { advice, nameOf, t } from "./locale.js";
-import { gear } from "./equipment.js";
+import { $, fmt, show, content, modal, action, write } from "./ui.js";
+import { nameOf, gear } from "./equipment.js";
 import { cm, railParts } from "./optics.js";
 import { diagram } from "./ray-diagram.js";
 
@@ -28,34 +27,29 @@ export function onAxis(part, parts, prefs) {
 }
 function status(o) {
   if (!o) return "";
-  if (o.tir) return tr("Total internal reflection", "पूर्ण आंतरिक परावर्तन");
+  if (o.tir) return "Total internal reflection";
   if (o.kind === "prism")
     return (
       "δ = " +
       degrees(o.deviation) +
       "  ·  " +
-      (Math.abs(o.e - o.i) < 0.01 ? tr("Symmetric path", "सममित पथ") : "i − e = " + degrees(o.i - o.e))
+      (Math.abs(o.e - o.i) < 0.01 ? "Symmetric path" : "i − e = " + degrees(o.i - o.e))
     );
-  if (o.kind === "slab") return tr("Parallel rays", "समांतर किरणें") + " · r = " + degrees(o.r);
-  if (o.kind === "diffraction") return tr("Bright band", "केंद्रीय पट्टी") + " · " + fmt(o.width) + " mm";
-  if (o.infinite) return tr("Image at infinity", "अनंत पर प्रतिबिंब");
+  if (o.kind === "slab") return "Parallel rays" + " · r = " + degrees(o.r);
+  if (o.kind === "diffraction") return "Bright band" + " · " + fmt(o.width) + " mm";
+  if (o.infinite) return "Image at infinity";
   if (o.returning || o.kind === "liquid") {
-    if (!Number.isFinite(o.returnError)) return tr("Check the object position", "वस्तु की स्थिति जाँचें");
-    return Math.abs(o.returnError) < 0.17
-      ? tr("Coincidence", "संपात")
-      : tr("Return error", "वापसी त्रुटि") + " · " + length(o.returnError);
+    if (!Number.isFinite(o.returnError)) return "Check the object position";
+    return Math.abs(o.returnError) < 0.17 ? "Coincidence" : "Return error" + " · " + length(o.returnError);
   }
-  if (o.kind === "microscope") return tr("Focus error", "फोकस त्रुटि") + " · " + length(o.focusError);
-  if (o.virtual) return tr("Virtual image · no projection", "आभासी प्रतिबिंब · पर्दे पर नहीं बनेगा");
-  if (!Number.isFinite(o.imageX)) return tr("Align the apparatus", "उपकरण संरेखित करें");
-  if (o.imageX < 65 || o.imageX > 735) return tr("Image beyond the rail", "प्रतिबिंब रेल से बाहर");
-  if (!o.screen) return tr("Real image", "वास्तविक प्रतिबिंब") + " · v = " + length(o.imageDistance);
+  if (o.kind === "microscope") return "Focus error" + " · " + length(o.focusError);
+  if (o.virtual) return "Virtual image · no projection";
+  if (!Number.isFinite(o.imageX)) return "Align the apparatus";
+  if (o.imageX < 65 || o.imageX > 735) return "Image beyond the rail";
+  if (!o.screen) return "Real image" + " · v = " + length(o.imageDistance);
   if (Math.abs(o.focusError) <= 0.17)
-    return (
-      tr("In focus", "स्पष्ट प्रतिबिंब") +
-      (o.h ? (o.imageH < 0 ? tr(" · inverted", " · उल्टा") : tr(" · upright", " · सीधा")) : "")
-    );
-  return tr("Screen", "पर्दा") + " " + (o.focusError < 0 ? "→" : "←") + " " + length(Math.abs(o.focusError));
+    return "In focus" + (o.h ? (o.imageH < 0 ? " · inverted" : " · upright") : "");
+  return "Screen" + " " + (o.focusError < 0 ? "→" : "←") + " " + length(Math.abs(o.focusError));
 }
 function measurements(o) {
   if (o.p)
@@ -75,14 +69,14 @@ function measurements(o) {
     ];
   if (o.kind === "microscope")
     return [
-      [tr("Thickness", "मोटाई"), length(o.primary.p[2])],
-      [tr("Focus", "फोकस"), length(o.scope.p[0])],
+      ["Thickness", length(o.primary.p[2])],
+      ["Focus", length(o.scope.p[0])],
     ];
   if (o.kind === "liquid")
     return [
       ["n", fmt(o.fluid.p[0])],
       ["u", length(o.u)],
-      [tr("Return error", "वापसी त्रुटि"), length(o.returnError)],
+      ["Return error", length(o.returnError)],
     ];
   if (o.returning)
     return [
@@ -96,13 +90,13 @@ function measurements(o) {
       ["u₂", length(o.mark == null ? o.virtualObject : (o.mark - o.secondary.x) / cm)],
       ["v₂", length(o.imageDistance)],
       ["m", fmt(o.magnification)],
-      [tr("Spacing", "अंतर"), length(o.distance)],
+      ["Spacing", length(o.distance)],
     ];
   return [
     ["u", length(o.u)],
     ["v", o.infinite ? "∞" : length(o.imageDistance)],
     ["m", fmt(o.magnification)],
-    [tr("Height", "ऊँचाई"), length(o.imageH / cm)],
+    ["Height", length(o.imageH / cm)],
   ];
 }
 export function setupLightTools(api) {
@@ -111,9 +105,9 @@ export function setupLightTools(api) {
     lift = $("liftElement"),
     rays = $("rayToggle"),
     align = $("alignOptics");
-  rays.textContent = tr("Rays", "किरणें");
-  align.textContent = tr("Align", "संरेखित करें");
-  menu.textContent = tr("Ray diagram", "किरण आरेख");
+  rays.textContent = "Rays";
+  align.textContent = "Align";
+  menu.textContent = "Ray diagram";
   const info = () => api.read().result.optics;
   const move = (fn) => {
     api.checkpoint();
@@ -181,10 +175,9 @@ export function setupLightTools(api) {
     if ($("opticalGraph")) open();
   }
   function caption(o) {
-    if (!o.secondary.parked)
-      return o.secondary.type === "vm" ? tr("Lift mirror", "दर्पण हटाएँ") : tr("Lift lens", "लेंस हटाएँ");
-    if (canMark(o)) return tr("Mark I₁ & insert", "I₁ अंकित कर लगाएँ");
-    return o.secondary.type === "vm" ? tr("Insert mirror", "दर्पण लगाएँ") : tr("Insert lens", "लेंस लगाएँ");
+    if (!o.secondary.parked) return o.secondary.type === "vm" ? "Lift mirror" : "Lift lens";
+    if (canMark(o)) return "Mark I₁ & insert";
+    return o.secondary.type === "vm" ? "Insert mirror" : "Insert lens";
   }
   function display() {
     const { result, state, prefs, warning, exam } = api.read(),
@@ -203,19 +196,18 @@ export function setupLightTools(api) {
     lift.hidden = !removable(o);
     if (!lift.hidden) lift.textContent = caption(o);
     align.hidden = o?.kind === "microscope";
-    $("opticStatus").textContent = exam ? tr("Optical bench", "प्रकाशीय बेंच") : status(o);
-    menu.textContent =
-      o?.kind === "diffraction" ? tr("Fringe pattern", "विवर्तन चित्र") : tr("Ray diagram", "किरण आरेख");
+    $("opticStatus").textContent = exam ? "Optical bench" : status(o);
+    menu.textContent = o?.kind === "diffraction" ? "Fringe pattern" : "Ray diagram";
     menu.disabled = !o || !!exam;
     if (!$("opticalGraph") || !modal.open) return;
     $("opticalGraph").innerHTML = diagram(result);
     $("lightMetrics").innerHTML = (o ? measurements(o) : [])
       .map(([k, v]) => `<span>${k}<b>${v}</b></span>`)
       .join("");
-    $("lightMessage").textContent = o ? status(o) : advice(warning);
+    $("lightMessage").textContent = o ? status(o) : warning;
     $("lightMessage").classList.toggle("problem", !!warning && !o?.secondary?.parked);
     $("lightRecord").disabled = $("record").disabled;
-    $("lightRecord").textContent = tr("Record", "दर्ज करें") + " · " + state.rows.length;
+    $("lightRecord").textContent = "Record" + " · " + state.rows.length;
     const btn = $("findFocus");
     if (btn) {
       const dest = o?.returning || o?.kind === "liquid" ? o?.targetX : o?.imageX;
@@ -231,38 +223,21 @@ export function setupLightTools(api) {
     if ($("detailLift") && removable(o)) $("detailLift").textContent = caption(o);
     const msg = $("lightHelp");
     msg.textContent = warning
-      ? advice(warning)
+      ? warning
       : o?.p
         ? o.kind === "prism"
-          ? tr(
-              "Record several angles on both sides of the minimum. Open Notebook to read the i–δ graph.",
-              "न्यूनतम के दोनों ओर कई कोण दर्ज करें। नोटबुक में i–δ ग्राफ देखें।",
-            )
-          : tr(
-              "The two normals are parallel. Vary the thickness to compare the shift.",
-              "दोनों अभिलंब समांतर हैं। विस्थापन के लिए मोटाई बदलें।",
-            )
+          ? "Record several angles on both sides of the minimum. Open Notebook to read the i–δ graph."
+          : "The two normals are parallel. Vary the thickness to compare the shift."
         : o?.kind === "diffraction"
-          ? tr(
-              "The dashed lines mark the first dark bands. Brightness follows the single-slit intensity profile.",
-              "टूटी रेखाएँ पहले अदीप्त बैंड बताती हैं। तीव्रता एकल झिरी के अनुसार है।",
-            )
+          ? "The dashed lines mark the first dark bands. Brightness follows the single-slit intensity profile."
           : o?.kind === "microscope"
-            ? tr("Match the focus line to the apparent mark.", "फोकस रेखा को आभासी चिह्न से मिलाएँ।")
+            ? "Match the focus line to the apparent mark."
             : o?.kind === "liquid"
-              ? tr("Move the object until the return error vanishes.", "वापसी त्रुटि शून्य होने तक वस्तु खिसकाएँ।")
-              : (o?.mark
-                  ? tr("The marked I₁ is used in your readings. ", "दर्ज माप में चिह्नित I₁ का प्रयोग है। ")
-                  : "") +
+              ? "Move the object until the return error vanishes."
+              : (o?.mark ? "The marked I₁ is used in your readings. " : "") +
                 (o?.returning
-                  ? tr(
-                      "The teal rays travel back through the lens. Adjust the mirror until O′ meets O.",
-                      "हरे रंग की किरणें लेंस से लौटती हैं। O′ को O से मिलाएँ।",
-                    )
-                  : tr(
-                      "Dashed blue rays are extensions. A virtual image cannot be caught on the screen.",
-                      "नीली टूटी रेखाएँ विस्तार हैं। पर्दे पर आभासी प्रतिबिंब नहीं मिलता।",
-                    ));
+                  ? "The teal rays travel back through the lens. Adjust the mirror until O′ meets O."
+                  : "Dashed blue rays are extensions. A virtual image cannot be caught on the screen.");
   }
   function open() {
     const o = info();
@@ -293,7 +268,7 @@ export function setupLightTools(api) {
     }
     const setting = (part, k = 0) => {
       const [label, , min, max, step] = gear[part.type].settings[k];
-      slider(t(label), "opt-" + part.id + "-" + k, min, max, step, part.p[k], (n) => (part.p[k] = n));
+      slider(label, "opt-" + part.id + "-" + k, min, max, step, part.p[k], (n) => (part.p[k] = n));
     };
     const x = (part, min = 65, max = 735) => {
       if (!part || position(o, part) || max < min) return;
@@ -337,13 +312,10 @@ export function setupLightTools(api) {
       (o.kind === "microscope" || o.kind === "liquid" || (o.kind === "train" && o.screen)) &&
       !api.read().assigned
     )
-      action(
-        buttons,
-        o.returning || o.kind === "liquid" ? tr("Find coincidence", "संपात पाएँ") : tr("Find focus", "फोकस पाएँ"),
-        focus,
-      ).id = "findFocus";
-    action(buttons, tr("Record", "दर्ज करें"), () => $("record").click(), "primary").id = "lightRecord";
-    action(buttons, tr("Notebook", "नोटबुक"), () => $("book").click());
+      action(buttons, o.returning || o.kind === "liquid" ? "Find coincidence" : "Find focus", focus).id =
+        "findFocus";
+    action(buttons, "Record", () => $("record").click(), "primary").id = "lightRecord";
+    action(buttons, "Notebook", () => $("book").click());
     display();
   }
   menu.onclick = open;

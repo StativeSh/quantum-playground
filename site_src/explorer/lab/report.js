@@ -1,4 +1,4 @@
-import {tr,fmt,download} from "./ui.js";
+import {fmt,download} from "./ui.js";
 import {defs} from "./faces.js";
 import {plotObservations,short} from "./analysis.js";
 
@@ -122,7 +122,7 @@ export async function makeReport({title,subject,student,intro,sections,diagram,s
  if(student){font(11,true);text(left,y,student,muted);y+=20}
  for(const [label,v] of intro){heading(label);paragraph(v)}
  if(img){
-   heading(tr("Apparatus arrangement","उपकरणों का संयोजन"),221);
+   heading("Apparatus arrangement",221);
    ctx.fillStyle="#f6f8fa";ctx.fillRect(left,y-5,width,220);
    ctx.drawImage(img,158,y-5,287,215);
    y+=224;
@@ -144,7 +144,7 @@ export async function makeReport({title,subject,student,intro,sections,diagram,s
    if(detail)paragraph(detail);
  }
  for(const [label,v] of sections){heading(label);paragraph(v)}
- if(notes){heading(tr("My conclusion","मेरा निष्कर्ष"));paragraph(notes)}
+ if(notes){heading("My conclusion");paragraph(notes)}
  finish();
  download(pdf(pages),"science-practical.pdf");
 }

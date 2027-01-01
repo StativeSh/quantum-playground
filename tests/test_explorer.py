@@ -1339,6 +1339,14 @@ def choose_practical(page, index):
 
 def test_lab_starred_and_resume(browser):
     page = lab_page(browser)
+    page.click("#record")
+    page.evaluate("localStorage.setItem('qplay.lab.language', 'hi')")
+    page.reload()
+    page.wait_for_selector("#bench [data-id]")
+    assert page.locator("#language").count() == 0
+    assert page.locator("html").get_attribute("lang") == "en"
+    assert "Resistivity of two wires" in page.inner_text("#title")
+    assert page.inner_text("#rowCount") == "1"
     page.goto(PAGE + "lab/#starred")
     page.wait_for_selector(".entry")
     expected = [0, 1, 3, 2, 9, 11, 12, 16, 4]

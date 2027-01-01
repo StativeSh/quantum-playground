@@ -2,8 +2,8 @@ import {addRoom} from "./room.js";
 import {isButton} from "./controls.js";
 import * as T from "./vendor/three.module.min.js";
 import {makeKit,release} from "./models.js";
-import {tr,action} from "./ui.js";
-import {nameOf} from "./locale.js";
+import {action} from "./ui.js";
+import {nameOf} from "./equipment.js";
 import {measured} from "./instruments.js";
 
 const V=(...args)=>new T.Vector3(...args);
@@ -19,7 +19,7 @@ export function createSpace(host,tile,api){
  const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true});
  renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.65));
  renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=T.PCFSoftShadowMap;
- canvas.setAttribute("aria-label",tr("3D workbench. Drag the surface to orbit.","त्रिआयामी मेज़। घुमाने के लिए सतह खींचें।"));
+ canvas.setAttribute("aria-label","3D workbench. Drag the surface to orbit.");
  const labels=document.createElement("div");labels.className="spaceLabels";
  host.replaceChildren(canvas,labels);
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,5,4500);
@@ -173,7 +173,7 @@ export function createSpace(host,tile,api){
          if(model){model.label.remove();release(model.group)}
          const group=kit.build(a,data,api.pins({...a,rotation:0}),a.id===selected,pending,lit,o);
          scene.add(group);
-         const label=action(labels,nameOf(a.type)+(parked?tr(" · out"," · बाहर"):""),()=>api.select(a.id),"spaceName");
+         const label=action(labels,nameOf(a.type)+(parked?" · out":""),()=>api.select(a.id),"spaceName");
          group.userData.parked=parked;
          if(a.id===selected)label.classList.add("active");
          label.dataset.focus=a.id;

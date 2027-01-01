@@ -1,4 +1,4 @@
-import { tr, fmt } from "./ui.js";
+import { fmt } from "./ui.js";
 import { box, path, text, disc, range } from "./drawing.js";
 import { angleArc } from "./ray-view.js";
 import { cm, intensity, mirror } from "./optics.js";
@@ -64,7 +64,7 @@ function train(o, lines) {
   let s = dash("M17 153H783");
   if (!o.returning && o.screen && o.kind !== "liquid") {
     const sx = o.screen.x;
-    s += box(sx - 2, y - 86, 4, 172, "#f6f9ffa6") + tick(sx, 35, tr("Screen", "पर्दा"), muted);
+    s += box(sx - 2, y - 86, 4, 172, "#f6f9ffa6") + tick(sx, 35, "Screen", muted);
   }
   const x1 = o.mark ?? o.firstX;
   if (b && Number.isFinite(x1) && x1 > 0 && x1 < 790) {
@@ -145,7 +145,7 @@ function prism(o) {
           ["A", o.A],
         ];
   rows.forEach(([k, v], i) => (s += tick(105, 237 + i * 26, k + " = " + degree(v), light)));
-  if (o.tir) s += tick(625, 96, tr("Total internal reflection", "पूर्ण आंतरिक परावर्तन"), red);
+  if (o.tir) s += tick(625, 96, "Total internal reflection", red);
   return s;
 }
 function diffraction(o) {
@@ -163,9 +163,7 @@ function diffraction(o) {
   s += measure(400 - side, 400 + side, 151, fmt(width) + " mm", amber);
   for (const x of [400 - side, 400 + side]) s += dash(`M${x} 42V288`, amber);
   for (let i = -3; i <= 3; i++) s += tick(400 + i * 120, 310, fmt((i * half) / 3), light);
-  return (
-    s + tick(400, 339, tr("Distance from centre (mm)", "केंद्र से दूरी (mm)"), muted) + tick(24, 175, "I₀", light)
-  );
+  return s + tick(400, 339, "Distance from centre (mm)", muted) + tick(24, 175, "I₀", light);
 }
 function microscope(o) {
   const h = 190,
@@ -185,9 +183,9 @@ function microscope(o) {
   s += dash(`M180 ${pos}H610`, red) + disc(x, mark, 5, amber) + disc(x, virtual, 5, teal);
   return (
     s +
-    tick(x, 307, tr("Actual mark", "वास्तविक चिह्न"), amber) +
-    tick(x + 127, virtual, tr("Apparent mark", "आभासी चिह्न"), teal) +
-    tick(108, Math.min(333, pos), tr("Focus", "फोकस"), red)
+    tick(x, 307, "Actual mark", amber) +
+    tick(x + 127, virtual, "Apparent mark", teal) +
+    tick(108, Math.min(333, pos), "Focus", red)
   );
 }
 export function diagram(result) {
@@ -203,5 +201,5 @@ export function diagram(result) {
   const grid =
     range(25, (i) => path(`M${i * 32} 0V360`, "#203348", 0.8)) +
     range(12, (i) => path(`M0 ${i * 32}H800`, "#203348", 0.8));
-  return `<svg viewBox="0 0 800 360" role="img" aria-label="${tr("Live optical diagram", "प्रकाशिकी आरेख")}">${box(0, 0, 800, 360, ink, 0)}${grid}${drawing}</svg>`;
+  return `<svg viewBox="0 0 800 360" role="img" aria-label="Live optical diagram">${box(0, 0, 800, 360, ink, 0)}${grid}${drawing}</svg>`;
 }

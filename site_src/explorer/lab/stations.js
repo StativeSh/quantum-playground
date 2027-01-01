@@ -3,12 +3,12 @@
 export const stations={};
 export const courses=[];
 export const select=(label,...choices)=>[label,0,0,choices.length-1,1,choices];
-export function apparatus(type,name,hi,group,icon,settings,measure,description){
-  stations[type]={name,hi,group,icon,settings,measure,description,ports:[]};
+export function apparatus(type,name,group,icon,settings,measure,description){
+  stations[type]={name,group,icon,settings,measure,description,ports:[]};
 }
-export function practical(subject,section,chapter,title,hi,kit,method,methodHi,theory,question,answer,other,options={}){
+export function practical(subject,section,chapter,title,kit,method,theory,question,answer,other,options={}){
  const parts=kit.split(" ");
- courses.push({subject,section,chapter,title,hi,kit:parts,method,methodHi,theory,viva:question,answer,other,
+ courses.push({subject,section,chapter,title,kit:parts,method,theory,viva:question,answer,other,
     instrument:parts[0],kind:parts[0],nets:"",settings:{},...options});
 }
 export function measurements(parts,out){

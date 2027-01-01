@@ -1,5 +1,5 @@
 import { box, disc, path, text } from "./drawing.js";
-import { tr, fmt } from "./ui.js";
+import { fmt } from "./ui.js";
 import { cm, mirror } from "./optics.js";
 
 const navy = "#193746",
@@ -88,9 +88,7 @@ function annotation(o) {
   const second = o.secondary;
   if (second && Number.isFinite(o.firstX) && o.firstX > o.primary.x && o.firstX < 790) {
     const x = o.mark ?? o.firstX;
-    html +=
-      dashed(`M${x} ${y - 68}v108`, blue, 1.2) +
-      tag(x, y - 78, (o.mark ? tr("Marked ", "अंकित ") : "") + "I₁", blue);
+    html += dashed(`M${x} ${y - 68}v108`, blue, 1.2) + tag(x, y - 78, (o.mark ? "Marked " : "") + "I₁", blue);
   }
   if (o.virtual && Number.isFinite(o.imageH) && o.imageX >= 12 && o.imageX < 788) {
     const x = o.imageX,
@@ -98,18 +96,13 @@ function annotation(o) {
     html +=
       dashed(`M${x} ${y}v${-h}`, blue, 2.2) +
       arrow(x, y - h, h < 0 ? Math.PI / 2 : -Math.PI / 2, blue, 9) +
-      tag(x, y - h - 24, tr("Virtual", "आभासी"), blue);
+      tag(x, y - h - 24, "Virtual", blue);
   } else if (!o.infinite && Number.isFinite(o.imageX) && o.imageX >= 12 && o.imageX < 788) {
     const x = o.imageX,
       h = o.imageH;
     html += disc(x, y - h, 4.3, "white") + disc(x, y - h, 2.6, green);
     if (o.returning)
-      html += tag(
-        o.source.x,
-        y - 70,
-        Math.abs(o.returnError) < 0.5 ? tr("Coincidence", "संपात") : tr("Needle", "सुई"),
-        green,
-      );
+      html += tag(o.source.x, y - 70, Math.abs(o.returnError) < 0.5 ? "Coincidence" : "Needle", green);
     else if (!(second && !o.inserted)) html += tag(x, y - 78, second ? "I₂" : "I", green);
   }
   return html;
@@ -153,11 +146,7 @@ export function overlay(o, raysOn) {
       disc(o.q.x, o.q.y, 2.7, blue);
     html +=
       tag(o.p.x - 104, o.p.y - 25, "i = " + fmt((o.i * 180) / Math.PI) + "°") +
-      tag(
-        o.q.x + 105,
-        o.q.y - 38,
-        o.tir ? tr("Internal reflection", "आंतरिक परावर्तन") : "e = " + fmt((o.e * 180) / Math.PI) + "°",
-      );
+      tag(o.q.x + 105, o.q.y - 38, o.tir ? "Internal reflection" : "e = " + fmt((o.e * 180) / Math.PI) + "°");
   }
   return group(html);
 }

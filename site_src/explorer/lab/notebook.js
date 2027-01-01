@@ -1,12 +1,12 @@
 import {measureTable} from "../core.js";
-import {$,tr,show,content,action,modal,download,notify,fmt} from "./ui.js";
-import {titleOf,methodOf,nameOf,t} from "./locale.js";
+import {$,show,content,action,modal,download,notify,fmt} from "./ui.js";
+import {nameOf} from "./equipment.js";
 import {quiz,caution,progress} from "./learning.js";
 import {analyse,columns,groups,sampleRows,plotObservations,curve} from "./analysis.js";
 import {makeReport} from "./report.js";
 import {observation} from "./chemistry.js";
 
-const sampleName=(g,i)=>g?tr("Wire ","तार ")+(i+1)+" · "+g.split("/").map((v,j)=>v+[" cm"," mm"," µΩ m"][j]).join(" · "):tr("Observations","प्रेक्षण");
+const sampleName=(g,i)=>g?"Wire "+(i+1)+" · "+g.split("/").map((v,j)=>v+[" cm"," mm"," µΩ m"][j]).join(" · "):"Observations";
 function csv(state){
  const keys=columns(state.rows);
  const rows=state.rows.map((row,i)=>[state.trials?.[i]?.group||"", ...keys.map(k=>row[k]??"")]);
@@ -14,32 +14,32 @@ function csv(state){
  download(new Blob(["\ufeff"+contents],{type:"text/csv"}),"observations.csv");
 }
 export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submit}){
- show(tr("Practical notebook","प्रयोग नोटबुक"),"notebook");
+ show("Practical notebook","notebook");
  const rows=state.rows,keys=columns(rows),sets=groups(state);
- const title=l?titleOf(l):t("Free lab");
- const subject=l?t(l.subject):tr("Free lab","स्वतंत्र प्रयोग");
+ const title=l?l.title:"Free lab";
+ const subject=l?l.subject:"Free lab";
  const intro=[
-    [tr("Aim","उद्देश्य"),title],
-    [tr("Apparatus","उपकरण"),state.parts.map(a=>nameOf(a.type)).join(", ")||"—"]
+    ["Aim",title],
+    ["Apparatus",state.parts.map(a=>nameOf(a.type)).join(", ")||"—"]
  ];
- if(l&&!exam)intro.push([tr("Theory","सिद्धांत"),l.theory],[tr("Procedure","विधि"),methodOf(l)]);
+ if(l&&!exam)intro.push(["Theory",l.theory],["Procedure",l.method]);
  content.innerHTML=`<h2>${title}</h2>
  <div id="intro"></div>
- <details id="diagram"><summary>${tr("Apparatus diagram","उपकरण आरेख")}</summary></details>
- <div class="row"><h3>${tr("Observations","प्रेक्षण")} · ${rows.length}</h3>
+ <details id="diagram"><summary>Apparatus diagram</summary></details>
+ <div class="row"><h3>Observations · ${rows.length}</h3>
  <select id="series" aria-label="Sample" ${sets.length<2?"hidden":""}></select></div>
  <div class="scroll" id="table"></div>
  <section id="chart" ${keys.length<2?"hidden":""}>
- <div id="graphPresets"></div>\n <div class="row"><label>${tr("X axis","X अक्ष")}<select id="x"></select></label><label>${tr("Y axis","Y अक्ष")}<select id="y"></select></label></div>
- <label class="check"><input type="checkbox" id="linear"> ${tr("Fit a straight line","सरल रेखा की ढाल")}</label>
+ <div id="graphPresets"></div>\n <div class="row"><label>X axis<select id="x"></select></label><label>Y axis<select id="y"></select></label></div>
+ <label class="check"><input type="checkbox" id="linear"> Fit a straight line</label>
  <canvas aria-label="Observation graph"></canvas>
  <p class="formula" id="fitText"></p>
  </section>
- <details id="compare" ${exam?"hidden":""}><summary>${tr("Calculate percentage error","प्रतिशत त्रुटि निकालें")}</summary>
- <div class="row"><label>${tr("Measured value","मापित मान")}<input type="number" step="any" id="measured"></label><label>${tr("Accepted value","मान्य मान")}<input type="number" step="any" id="reference"></label></div>
+ <details id="compare" ${exam?"hidden":""}><summary>Calculate percentage error</summary>
+ <div class="row"><label>Measured value<input type="number" step="any" id="measured"></label><label>Accepted value<input type="number" step="any" id="reference"></label></div>
  <p id="error"></p></details>
- <label>${tr("Calculations and conclusion","गणना व निष्कर्ष")}<textarea id="notes" maxlength="5000"></textarea></label>
- <label ${exam?"hidden":""}>${tr("Name on PDF (optional)","पीडीएफ पर नाम (वैकल्पिक)")}<input id="student" maxlength="80"></label>
+ <label>Calculations and conclusion<textarea id="notes" maxlength="5000"></textarea></label>
+ <label ${exam?"hidden":""}>Name on PDF (optional)<input id="student" maxlength="80"></label>
  <div id="reportActions"></div>`;
  for(const [name,v] of intro.slice(1)){
    const p=document.createElement("p");p.textContent=name+" · "+v;$("intro").append(p);
@@ -55,19 +55,19 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
  $("diagram").append(diagram);
  $("notes").value=state.notes;
  $("notes").oninput=e=>{state.notes=e.target.value;change()};
- if(exam)action($("chart"),tr("Use this graph in my record","अभिलेख के लिए ग्राफ़ चुनें"),e=>{
+ if(exam)action($("chart"),"Use this graph in my record",e=>{
    const x=$("x").value,y=$("y").value;
    if(x===y||new Set(rows.filter(r=>Number.isFinite(r[x])&&Number.isFinite(r[y])).map(r=>r[x])).size<2){
-     e.currentTarget.textContent=tr("Select two axes with at least two distinct x values.","दो अक्ष और कम से कम दो अलग x मान चुनें।");return;
+     e.currentTarget.textContent="Select two axes with at least two distinct x values.";return;
    }
    state.axes=[x,y,$("linear").checked];
-   e.currentTarget.textContent=tr("✓ Graph saved","✓ ग्राफ़ सहेजा गया");change();
+   e.currentTarget.textContent="✓ Graph saved";change();
  }).id="useGraph";
  const actions=$("reportActions");
- const referenceText=tr("Percentage error = |measured − accepted| / |accepted| × 100","प्रतिशत त्रुटि = |मापित − मान्य| / |मान्य| × 100");
+ const referenceText="Percentage error = |measured − accepted| / |accepted| × 100";
  function compare(measured,reference){
    if(!Number.isFinite(measured)||!Number.isFinite(reference))return "";
-   return reference===0?tr("Use a non-zero accepted value.","शून्येतर मान लें।"):referenceText+" = "+fmt(Math.abs((measured-reference)/reference)<1e-8?0:Math.abs((measured-reference)/reference)*100)+"%";
+   return reference===0?"Use a non-zero accepted value.":referenceText+" = "+fmt(Math.abs((measured-reference)/reference)<1e-8?0:Math.abs((measured-reference)/reference)*100)+"%";
  }
  function setInfo(g,i){
    const groupRows=sampleRows(state,g),cols=columns(groupRows);
@@ -94,20 +94,20 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
  }
  function table(){
    const current=sampleRows(state,$("series").value),cols=columns(current);
-   const data=measureTable({columns:cols.map(t)});
+   const data=measureTable({columns:cols});
    for(const row of current)data.addRow(cols.map(k=>fmt(row[k])));
    $("table").replaceChildren(data.element);
    if(l?.instrument){
      const evidence=current.map(row=>observation(l.instrument,row)).filter(Boolean);
      if(evidence.length){const p=document.createElement("p");p.textContent=evidence.join(" · ");$("table").append(p)}
    }
-   if(!current.length)$("table").textContent=tr("Record a reading on the bench to begin.","पहले मेज़ पर माप दर्ज करें।");
+   if(!current.length)$("table").textContent="Record a reading on the bench to begin.";
    else graph();
  }
  const selected=state.trials?.at(-1)?.group;
  sets.forEach((g,i)=>$("series").add(new Option(sampleName(g,i),g,false,g===selected)));
  $("series").onchange=table;
- for(const id of ["x","y"])keys.forEach(k=>$(id).add(new Option(t(k),k)));
+ for(const id of ["x","y"])keys.forEach(k=>$(id).add(new Option(k,k)));
  $("y").selectedIndex=1;
  if(l?.id===9&&keys.includes("Mirror (cm)")&&keys.includes("I₁ (cm)")){
    $("x").value="Mirror (cm)";$("y").value="I₁ (cm)";
@@ -129,18 +129,18 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
  if([8,10,28].includes(l?.id)){
    preset("u · v","u (cm)","v (cm)");
    preset("1/u · 1/v","1/u (cm⁻¹)","1/v (cm⁻¹)",true);
-   preset(tr("Magnification","आवर्धन"),"u (cm)","Magnification");
+   preset("Magnification","u (cm)","Magnification");
  }
  if(l?.id===11)preset("u₂ · v₂","u₂ (cm)","v₂ (cm)");
- if(l?.id===9)preset(tr("Mirror & first image","दर्पण और पहला प्रतिबिंब"),"Mirror (cm)","I₁ (cm)");
+ if(l?.id===9)preset("Mirror & first image","Mirror (cm)","I₁ (cm)");
  if([12,34].includes(l?.id)){
    const k=l.id===12?"Glass prism · ":"Hollow prism · ";
    preset("i · δ",k+"i (°)",k+"Deviation (°)");
    preset("i · e",k+"i (°)",k+"e (°)");
  }
  if(l?.kind==="iv"){
-    preset(tr("I–V curve","I–V वक्र"),"Diode voltage (V)","Diode current (mA)");
-    preset(tr("Reverse · µA","पश्च · µA"),"Diode voltage (V)","Reverse current (µA)");
+    preset("I–V curve","Diode voltage (V)","Diode current (mA)");
+    preset("Reverse · µA","Diode voltage (V)","Reverse current (µA)");
  }
  $("measured").oninput=$("reference").oninput=()=>{
     const values=[$("measured").valueAsNumber,$("reference").valueAsNumber];
@@ -150,36 +150,36 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
  };
  table();
  if(!exam){
-  const pdf=action(actions,tr("Download practical file (PDF)","प्रयोग फ़ाइल डाउनलोड करें (PDF)"),async()=>{
+  const pdf=action(actions,"Download practical file (PDF)",async()=>{
     pdf.disabled=true;
     try{
       const sections=[];
       const data=sets.map(setInfo);
-      const results=data.map((s,i)=>s.analysis?.quantity?(sets.length>1?tr("Wire ","तार ")+(i+1)+" · ":"")+s.analysis.quantity+" = "+fmt(s.analysis.value):"").filter(Boolean);
+      const results=data.map((s,i)=>s.analysis?.quantity?(sets.length>1?"Wire "+(i+1)+" · ":"")+s.analysis.quantity+" = "+fmt(s.analysis.value):"").filter(Boolean);
       const findings=results.length?results.join("\n")+"\n":"";
       if(l){
         const {question,answer}=quiz(l),p=progress(l,state);
-        sections.push([tr("Result","परिणाम"),findings+tr(`${p.count} of ${p.need} required observations. `,`${p.need} में से ${p.count} आवश्यक माप। `)+(state.realistic?tr("Realistic readings with finite scale resolution.","सीमित विभेदन वाले वास्तविक माप।"):tr("Ideal simulation readings.","आदर्श माप।"))],
-          [tr("Precautions and sources of error","सावधानियाँ और त्रुटियाँ"),caution(l)],
-          [tr("Viva","मौखिक परीक्षा"),question+"\n"+answer]);
+        sections.push(["Result",findings+`${p.count} of ${p.need} required observations. `+(state.realistic?"Realistic readings with finite scale resolution.":"Ideal simulation readings.")],
+          ["Precautions and sources of error",caution(l)],
+          ["Viva",question+"\n"+answer]);
       }
       await makeReport({title,subject,student:$("student").value,intro,diagram,sets:data,sections,notes:state.notes});
-    }catch(e){console.error(e);notify(tr("PDF export failed. Use Print report.","पीडीएफ नहीं बनी। प्रिंट विकल्प चुनें।"))}
+    }catch(e){console.error(e);notify("PDF export failed. Use Print report.")}
     finally{pdf.disabled=false}
   },"primary");
   pdf.id="pdf";pdf.disabled=!rows.length;
-  const exportButton=action(actions,tr("Export CSV","CSV डाउनलोड"),()=>csv(state));
+  const exportButton=action(actions,"Export CSV",()=>csv(state));
   exportButton.id="csv";exportButton.disabled=!rows.length;
-  action(actions,tr("Print report","प्रिंट करें"),()=>{
+  action(actions,"Print report",()=>{
     $("diagram").open=true;
     $("notes").style.height=$("notes").scrollHeight+10+"px";window.print();
   }).id="print";
-  if(assignment)action(actions,tr("Export assignment","कार्य निर्यात करें"),submit,"primary");
+  if(assignment)action(actions,"Export assignment",submit,"primary");
  }
- action(actions,tr("Undo last reading","अंतिम माप हटाएं"),()=>{
+ action(actions,"Undo last reading",()=>{
    checkpoint();state.rows.pop();state.trials?.pop();delete state.viva;delete state.comparison;modal.close();redraw();
  }).disabled=!rows.length;
- action(actions,tr("Clear readings","माप हटाएं"),()=>{
+ action(actions,"Clear readings",()=>{
    checkpoint();state.rows=[];state.trials=[];delete state.axes;delete state.viva;delete state.comparison;modal.close();redraw();
  }).id="clear";
 }

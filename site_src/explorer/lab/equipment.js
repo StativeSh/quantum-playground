@@ -3,6 +3,7 @@ import "./chemistry.js";
 import {stations} from "./stations.js";
 // Settings are [label, default, minimum, maximum, increment, optional names].
 export const gear = {};
+export const nameOf = type => gear[type].name;
 export const choice = (label, ...names) => [label, 0, 0, names.length - 1, 1, names];
 const ohms = ["Resistance (Ω)", 10, 0.01, 100000, 0.01];
 const volts = ["Voltage (V)", 6, 0, 30, 0.1];

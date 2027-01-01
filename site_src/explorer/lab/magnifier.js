@@ -1,4 +1,4 @@
-import { $, tr, notify } from "./ui.js";
+import { $, notify } from "./ui.js";
 
 // Follow the real SVG transform, including the letterboxing introduced by
 // preserveAspectRatio. The glass never consumes a click, drag or scroll.
@@ -21,7 +21,7 @@ export function magnifier(tile, view) {
     magnification = 3,
     needsPaint = false;
   button.setAttribute("aria-pressed", "false");
-  button.title = tr("Magnifying glass (M)", "आवर्धक लेंस (M)");
+  button.title = "Magnifying glass (M)";
   button.setAttribute("aria-label", button.title);
   function position() {
     if (!enabled || !pointer) {
@@ -73,12 +73,7 @@ export function magnifier(tile, view) {
     if (enabled) {
       const r = stage.getBoundingClientRect();
       pointer = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      notify(
-        tr(
-          "Move over a scale · [ and ] change magnification · M closes",
-          "पैमाने पर ले जाएँ · [ और ] से आकार बदलें · M से बंद करें",
-        ),
-      );
+      notify("Move over a scale · [ and ] change magnification · M closes");
     }
     position();
   }

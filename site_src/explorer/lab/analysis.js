@@ -1,9 +1,9 @@
 import {minimumDeviation} from "./optics.js";
 import {fitLine,prep,axes,line,dot,tok} from "../core.js";
-import {fmt,tr} from "./ui.js";
-import {t} from "./locale.js";
+import {fmt} from "./ui.js";
 
-export const short=k=>t(k.split(" · ").at(-1));
+
+export const short=k=>k.split(" · ").at(-1);
 export function groups(state){
  const list=[...new Set((state.trials||[]).map(t=>t?.group).filter(Boolean))];
  return list.length>1?list:[""];
@@ -20,9 +20,9 @@ export function analyse(rows,x,y,l,linear){
  const distinct=new Set(points.map(p=>p[0])).size;
  const fit=linear&&distinct>=3?fitLine(points.map(p=>p[0]),points.map(p=>p[1])):null;
  const details=[];
- if(fit)details.push(tr("Linear fit · slope ","रैखिक ढाल ")+fmt(fit.gradient)+" ± "+fmt(fit.gradientSE<1e-10*Math.abs(fit.gradient)?0:fit.gradientSE)+tr(" · intercept "," · अंतःखंड ")+fmt(Math.abs(fit.intercept)<1e-10?0:fit.intercept));
- else if(linear)details.push(tr("Record three distinct settings to fit a line.","रेखा के लिए तीन अलग माप लें।"));
- else if(points.length)details.push(tr("Observed range","देखा गया परास")+" · "+fmt(Math.min(...points.map(p=>p[1])))+" … "+fmt(Math.max(...points.map(p=>p[1])))+" · "+short(y));
+ if(fit)details.push("Linear fit · slope "+fmt(fit.gradient)+" ± "+fmt(fit.gradientSE<1e-10*Math.abs(fit.gradient)?0:fit.gradientSE)+" · intercept "+fmt(Math.abs(fit.intercept)<1e-10?0:fit.intercept));
+ else if(linear)details.push("Record three distinct settings to fit a line.");
+ else if(points.length)details.push("Observed range"+" · "+fmt(Math.min(...points.map(p=>p[1])))+" … "+fmt(Math.max(...points.map(p=>p[1])))+" · "+short(y));
  const first=rows[0]||{};
  let value,reference,quantity,minimum;
  function result(label,n,r){if(Number.isFinite(n)){quantity=label;value=n;reference=r}}
@@ -50,22 +50,22 @@ export function analyse(rows,x,y,l,linear){
    const key=first["Convex lens · set Focal length magnitude (cm)"]!=null?"Convex lens · set Focal length magnitude (cm)":"Concave mirror · set Focal length magnitude (cm)";
    if(same(key)){
      if(fit&&x==="1/u (cm⁻¹)"&&y==="1/v (cm⁻¹)"&&fit.intercept>0){
-       details.push(tr("f = 1 / intercept","f = 1 / अंतःखंड"));
+       details.push("f = 1 / intercept");
        result("f (cm)",1/fit.intercept,first[key]);
      }else result("f (cm)",mean("Measured f (cm)"),first[key]);
-   }else details.push(tr("Use a single optical element to estimate its focal length.","एक ही प्रकाशीय उपकरण की फोकस दूरी निकालें।"));
+   }else details.push("Use a single optical element to estimate its focal length.");
  }
  else if(l.id===9)result("|f| (cm)",mean("f at return (cm)"),first["Convex mirror · set Focal length magnitude (cm)"]);
  else if(l.id===11)result("f₂ (cm)",mean("f₂ (cm)"),-first["Concave lens · set Focal length magnitude (cm)"]);
  else if([12,34].includes(l.id)&&x.endsWith("i (°)")&&y.endsWith("Deviation (°)")){
    const prefix=l.id===12?"Glass prism · ":"Hollow prism · ";
    const apex=prefix+"set Apex (°)",index=prefix+"Index",deg=Math.PI/360;
-   if(!same(apex)||!same(index))details.push(tr("Keep apex angle and medium fixed for each curve.","प्रत्येक वक्र में कोण और माध्यम स्थिर रखें।"));
+   if(!same(apex)||!same(index))details.push("Keep apex angle and medium fixed for each curve.");
    else if((minimum=minimumDeviation(points))){
-      details.push(tr("Lowest reading ","न्यूनतम माप ")+fmt(minimum.sampled)+"°");
-      details.push(tr("Local estimate","स्थानीय अनुमान")+" · i ≈ "+fmt(minimum.incidence)+"° · δmin ≈ "+fmt(minimum.delta)+"°");
+      details.push("Lowest reading "+fmt(minimum.sampled)+"°");
+      details.push("Local estimate"+" · i ≈ "+fmt(minimum.incidence)+"° · δmin ≈ "+fmt(minimum.delta)+"°");
       result("n",Math.sin((first[apex]+minimum.delta)*deg)/Math.sin(first[apex]*deg),first[index]);
-   }else details.push(tr("Record angles on both sides of the minimum.","न्यूनतम के दोनों ओर के कोण दर्ज करें।"));
+   }else details.push("Record angles on both sides of the minimum.");
  }else if(l.id===13)result("n",mean("Measured index"),first["Glass slab · set Refractive index"]);
  else if(l.id===30&&fit&&x==="Load current (A)"&&y==="Terminal voltage (V)"){details.push("EMF = "+fmt(Math.abs(fit.intercept)<1e-10?0:fit.intercept)+" V");result("r (Ω)",-fit.gradient,first["Cell · set Internal R (Ω)"])}
  else if(l.id===38)result("R/L (Ω/cm)",mean("R/L (Ω/cm)"));
@@ -77,7 +77,7 @@ export function analyse(rows,x,y,l,linear){
    const k=l.kind==="neutral"?"Excess acid (mmol)":l.kind==="redox"?"Excess (mL)":"Excess (mmol)";
    const nearest=rows.filter(r=>Number.isFinite(r[k])).sort((a,b)=>Math.abs(a[k])-Math.abs(b[k]))[0];
    if(nearest){
-     details.push(tr("Closest recorded volume","निकटतम दर्ज आयतन")+" · "+fmt(nearest["Delivered (mL)"]??nearest["Acid (mL)"])+" mL");
+     details.push("Closest recorded volume"+" · "+fmt(nearest["Delivered (mL)"]??nearest["Acid (mL)"])+" mL");
      if(Math.abs(nearest[k])<.01)result("c (M)",nearest["Estimate at end (M)"]);
    }
  }

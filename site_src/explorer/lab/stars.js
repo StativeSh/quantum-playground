@@ -1,11 +1,11 @@
-import { tr, read, write, storageWarning } from "./ui.js";
-import { titleOf } from "./locale.js";
+import { read, write, storageWarning } from "./ui.js";
+
 import { lessons } from "./lessons.js";
 
 // The order of the Class XII practical file is independent of the syllabus
 // order. In particular, parallel precedes series and half deflection is last.
 export const practicalIndex = [0, 1, 3, 2, 9, 11, 12, 16, 4];
-export const starLabel = tr("Starred", "तारांकित");
+export const starLabel = "Starred";
 const saved = read("stars", null);
 const initial = Array.isArray(saved) ? saved : practicalIndex;
 const selected = new Set(initial.filter((id) => Number.isInteger(id) && lessons[id]));
@@ -24,7 +24,7 @@ function persist() {
 }
 export function bindStar(button, l, onChange) {
   const active = selected.has(l.id);
-  const text = (active ? tr("Unstar ", "तारा हटाएं · ") : tr("Star ", "तारा लगाएं · ")) + titleOf(l);
+  const text = (active ? "Unstar " : "Star ") + l.title;
   button.classList.add("star");
   button.setAttribute("aria-pressed", String(active));
   button.setAttribute("aria-label", text);

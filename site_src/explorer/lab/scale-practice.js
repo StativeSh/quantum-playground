@@ -1,5 +1,5 @@
-import { action, content, fmt, tr, show } from "./ui.js";
-import { t } from "./locale.js";
+import { action, content, fmt, show } from "./ui.js";
+
 import { indication, dialSvg } from "./instruments.js";
 import { isAmmeter } from "./equipment.js";
 import { art } from "./art.js";
@@ -67,13 +67,13 @@ function explanation(a, r, v) {
       k = Math.round((v - base) * 10);
     return base + " + " + k + " × 0.1 = " + fmt(v) + " mm";
   }
-  return t(r.key) + " = " + fmt(v);
+  return r.key + " = " + fmt(v);
 }
 export function magnify(a, label, result, state) {
   const r = indication(a, result.out[a.id] || {}, state);
   show(label, "instrumentReading");
   if (!r) {
-    content.textContent = tr("Connect the instrument to read the scale.", "माप के लिए उपकरण जोड़ें।");
+    content.textContent = "Connect the instrument to read the scale.";
     return;
   }
   const { value, step, offset } = r;
@@ -83,34 +83,23 @@ export function magnify(a, label, result, state) {
   const scale = a.type === "gauge" ? gauge(v) : a.type === "vernier" ? vernier(v) : "";
   const tip =
     a.type === "gauge"
-      ? tr(
-          "Read the last visible half-millimetre on the sleeve. Add the thimble count × 0.01 mm. Pitch is 0.5 mm per 50 divisions.",
-          "मुख्य पैमाने पर अंतिम आधा मिलीमीटर पढ़ें। वृत्तीय पैमाने का पाठ्यांक × 0.01 mm जोड़ें। पिच 0.5 mm और 50 खाने हैं।",
-        )
+      ? "Read the last visible half-millimetre on the sleeve. Add the thimble count × 0.01 mm. Pitch is 0.5 mm per 50 divisions."
       : a.type === "vernier"
-        ? tr(
-            "Read the main scale just before the vernier zero. Add 0.1 mm for each division up to the line that coincides.",
-            "वर्नियर शून्य से ठीक पहले मुख्य पैमाना पढ़ें। संपाती रेखा तक हर खाने का 0.1 mm जोड़ें।",
-          )
+        ? "Read the main scale just before the vernier zero. Add 0.1 mm for each division up to the line that coincides."
         : dial
-          ? tr("Read at the needle tip and round to the nearest division.", "सुई की नोक पर निकटतम खाने तक पढ़ें।")
-          : tr(
-              "The lower scale enlarges the area around the pointer. Each small tick is one division.",
-              "नीचे सूचक का भाग बड़ा है। हर छोटी रेखा एक खाना है।",
-            );
+          ? "Read at the needle tip and round to the nearest division."
+          : "The lower scale enlarges the area around the pointer. Each small tick is one division.";
   const svg = dial
     ? `<svg class="meterPractice" viewBox="-56 -40 112 84">${art(a, value, result.out[a.id])}</svg>`
     : scale
       ? `<svg class="instrumentFace" viewBox="0 0 500 200">${scale}</svg>`
       : dialSvg(r, fmt);
-  content.innerHTML = `${svg}<p class="formula">${tr("Least count", "अल्पतमांक")} · ${fmt(step)} &nbsp; ${tr("Zero error", "शून्य त्रुटि")} · ${fmt(offset)}</p>
- <p>${tip}</p><div class="readLine"><label>${tr("Your reading", "आपका पाठ्यांक")} · ${t(r.key)}<input id="readScale" inputmode="decimal" type="number" step="any"></label>
- <button class="primary" id="testReading">${tr("Check reading", "पाठ्यांक जाँचें")}</button></div><p role="status" id="readResult"></p>`;
+  content.innerHTML = `${svg}<p class="formula">Least count · ${fmt(step)} &nbsp; Zero error · ${fmt(offset)}</p>
+ <p>${tip}</p><div class="readLine"><label>Your reading · ${r.key}<input id="readScale" inputmode="decimal" type="number" step="any"></label>
+ <button class="primary" id="testReading">Check reading</button></div><p role="status" id="readResult"></p>`;
   const field = content.querySelector("input"),
     feedback = content.querySelector("#readResult");
-  const answer =
-    explanation(a, r, rounded) +
-    (offset ? " · " + tr("Corrected", "संशोधित") + " = " + fmt(rounded - offset) : "");
+  const answer = explanation(a, r, rounded) + (offset ? " · " + "Corrected" + " = " + fmt(rounded - offset) : "");
   const check = content.querySelector("#testReading");
   check.onclick = () => {
     if (!Number.isFinite(field.valueAsNumber)) {
@@ -118,12 +107,10 @@ export function magnify(a, label, result, state) {
       return;
     }
     const right = Math.abs(field.valueAsNumber - value) <= step * 0.50001;
-    feedback.textContent = right
-      ? tr("Correct. ", "सही। ") + answer
-      : tr("Try again. Check the scale and units.", "फिर प्रयास करें। पैमाना और इकाई जाँचें।");
+    feedback.textContent = right ? "Correct. " + answer : "Try again. Check the scale and units.";
   };
   field.onkeydown = (e) => {
     if (e.key === "Enter") check.click();
   };
-  action(content, tr("Show reading", "पाठ्यांक दिखाएं"), () => (feedback.textContent = answer), "link");
+  action(content, "Show reading", () => (feedback.textContent = answer), "link");
 }

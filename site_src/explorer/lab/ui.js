@@ -13,8 +13,6 @@ export const write=(key,value)=>{
  return true;
  }catch{return false}
 };
-export const hindi=read("language","en")==="hi";
-export const tr=(en,hi)=>hindi?hi:en;
 export function download(blob,name){
  const a=document.createElement("a");
  a.href=URL.createObjectURL(blob);
@@ -51,18 +49,11 @@ export function action(parent,label,fn,cls=""){
  parent.append(button);
  return button;
 }
-export const storageWarning=()=>notify(tr("Storage unavailable or full. Export your work.","संग्रहण उपलब्ध नहीं है। अपनी फ़ाइल डाउनलोड करें।"));
+export const storageWarning=()=>notify("Storage unavailable or full. Export your work.");
 export const modalClose=()=>modal.close();
 $("close").onclick=modalClose;
 modal.onclose=()=>{if(!modal.open)content.replaceChildren()};
 export function initUI(){
-  document.documentElement.lang=hindi?"hi":"en";
-  $("language").textContent=tr("हिन्दी","English");
-  $("language").lang=tr("hi","en");
-  $("language").onclick=()=>{
-   if(write("language",tr("hi","en")))location.reload();
-   else storageWarning();
-  };
   $("full").onclick=async()=>{
     if(document.fullscreenElement){await document.exitFullscreen();return}
     if(document.body.classList.contains("maximised")){document.body.classList.remove("maximised");return}

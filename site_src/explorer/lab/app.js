@@ -10,8 +10,7 @@ import {setupClass} from "./classroom.js";
 import {createTutor} from "./tutor.js";
 import {setupExam} from "./exam.js";
 import {notebook} from "./notebook.js";
-import {tr,read,write,modal,show,notify,content,initUI,panel,surface,action,storageWarning,fmt} from "./ui.js";
-import {advice,titleOf,t,nameOf,translateUI} from "./locale.js";
+import {read,write,modal,show,notify,content,initUI,panel,surface,action,storageWarning,fmt} from "./ui.js";
 import {connections} from "./connections.js";
 import {guide,dashboard,track} from "./guide.js";
 import {trial} from "./learning.js";
@@ -21,13 +20,13 @@ import {measured,scaleSpec} from "./instruments.js";
 import {magnify} from "./scale-practice.js";
 import {observe} from "./observations.js";
 import { $ } from "../core.js";
-import { gear, item, isAmmeter } from "./equipment.js";
+import { nameOf, gear, item, isAmmeter } from "./equipment.js";
 import { lessons, layout } from "./lessons.js";
 import { art } from "./art.js";
 import { simulate, check } from "./physics.js";
 
 document.body.insertAdjacentHTML("afterbegin",defs);
-initUI();translateUI();
+initUI();
 const tile=surface();
 $("stage").style.setProperty("--maple","url("+tile.toDataURL("image/jpeg",.9)+")");
 const icons = {
@@ -164,20 +163,20 @@ $("dimension").onclick=async()=>{
     select:id=>{selected=id;pending=null;panel(id==null?"guide":"inspector");render()},
     disconnect:i=>{checkpoint();state.wires.splice(i,1);render()},
     operate,adjust:(a,...args)=>{adjust(a,...args);inspect()},
-    lost:()=>{backToPlan();notify(tr("3D context lost. Your bench is safe in 2D.","3D बंद हुआ। आपकी मेज़ 2D में सुरक्षित है।"))}
+    lost:()=>{backToPlan();notify("3D context lost. Your bench is safe in 2D.")}
    });
    b.textContent="2D";b.setAttribute("aria-pressed","true");view.zoom(zoom);update();
-   notify(tr("Drag the table to orbit. Shift-drag to pan. Tap the zoom percentage to reset.","घुमाने के लिए मेज़ खींचें। खिसकाने के लिए Shift दबाएं। दृश्य रीसेट करने के लिए प्रतिशत छुएं।"));
+   notify("Drag the table to orbit. Shift-drag to pan. Tap the zoom percentage to reset.");
  }catch(e){
    console.warn("3D view unavailable",e);
    backToPlan();
-   notify(tr("3D needs WebGL 2. Your work remains available in 2D.","3D के लिए WebGL 2 आवश्यक है। 2D में काम जारी रखें।"));
+   notify("3D needs WebGL 2. Your work remains available in 2D.");
  }finally{b.disabled=false}
 };
 
 const groups = [...new Set(Object.values(gear).map((g) => g.group))];
 $("category").innerHTML = ["All equipment", "For this experiment", ...groups]
-  .map((g) => "<option>" + t(g) + "</option>")
+  .map((g) => "<option>" + g + "</option>")
   .join("");
 function shelf() {
   const category = $("category").selectedIndex,
@@ -186,7 +185,7 @@ function shelf() {
     const g = gear[k];
     return (
       (!category || (category === 1 ? lesson().kit.includes(k)||(lesson().kind==="iv"&&isAmmeter(k))||(lesson().kind==="multi"&&k==="ac") : g.group === groups[category - 2])) &&
-      (g.name + " "+ nameOf(k)+" "+g.group + " " + g.settings.map((a) => a[0]).join(" ")).toLowerCase().includes(s)
+      (g.name + " " + g.group + " " + g.settings.map((a) => a[0]).join(" ")).toLowerCase().includes(s)
     );
   });
   if(category===1)keys.sort((a,b)=>lesson().kit.indexOf(a)-lesson().kit.indexOf(b));
@@ -195,7 +194,7 @@ function shelf() {
     keys
       .map(
         (k) =>
-          `<button draggable="true" data-part="${k}" title="${tr("Add","जोड़ें")} ${nameOf(k)}"><svg viewBox="-62 -43 124 86" aria-hidden="true">${art(item(k, 0))}</svg>${nameOf(k)}</button>`,
+          `<button draggable="true" data-part="${k}" title="Add ${nameOf(k)}"><svg viewBox="-62 -43 124 86" aria-hidden="true">${art(item(k, 0))}</svg>${nameOf(k)}</button>`,
       )
       .join("") || "No equipment found";
 }
@@ -211,7 +210,7 @@ function add(type, pos) {
        return;
     }
   }
-  if(state.parts.length>=60){notify(tr("The bench holds 60 items.","मेज़ पर 60 वस्तुएँ रख सकते हैं।"));return}
+  if(state.parts.length>=60){notify("The bench holds 60 items.");return}
   if (!pos) {
     for (let y = 108; y < 570 && !pos; y += 142)
       for (let x = 98; x < 755; x += 150)
@@ -281,8 +280,8 @@ function draw() {
     const wrong=guided&&!exam&&plan.wrong.includes(state.wires[i]);
     const moving=prefs.current&&Math.abs(amps)>1e-7&&!result.warnings.some(w=>w.includes("Short circuit"));
     const ac=state.parts.some(p=>p.type==="ac"&&!p.off);
-    html += `<g data-wire="${i}" role="button" tabindex="0" aria-label="${tr("Remove lead","तार हटाएं")} ${i+1}" style="cursor:pointer">
-     <title>${tr("Remove lead","तार हटाएं")} · ${fmt(Math.abs(amps))} A</title>
+    html += `<g data-wire="${i}" role="button" tabindex="0" aria-label="Remove lead ${i+1}" style="cursor:pointer">
+     <title>Remove lead · ${fmt(Math.abs(amps))} A</title>
      <path d="${d}" fill="none" stroke="transparent" stroke-width="16"/>
      <path d="${d}" fill="none" stroke="${wrong?"#a0171b":"#30201644"}" stroke-width="${wrong?10:7}"/>
      <path d="${d}" fill="none" stroke="${wrong?"#ff8681":color}" stroke-width="5"/>
@@ -306,7 +305,7 @@ function draw() {
     html += `<g data-id="${a.id}" role="button" tabindex="0" aria-label="${label(a)}" transform="translate(${a.x} ${y})" opacity="${parked?.58:1}" style="touch-action:none;cursor:grab">
       <rect x="-65" y="-49" width="130" height="119" rx="12" fill="${focused ? "var(--tint)" : "transparent"}" stroke="${focused ? "var(--accent)" : "none"}" stroke-dasharray="5 3"/>
       <g transform="rotate(${a.rotation})" style="filter:drop-shadow(0px 4px 2px #192f451a)">${art(a,value,data,optics)}</g>
-      <text y="${caption}" text-anchor="middle" font-weight="600" fill="var(--fg)" class="partName" font-size="${isRail?13:14}">${nameOf(a.type)}${parked?tr(" · out"," · बाहर"):""}</text></g>`;
+      <text y="${caption}" text-anchor="middle" font-weight="600" fill="var(--fg)" class="partName" font-size="${isRail?13:14}">${nameOf(a.type)}${parked?" · out":""}</text></g>`;
   }
   html+=overlay(result.optics,raysOn);
   for (const a of state.parts)
@@ -321,7 +320,7 @@ function draw() {
   if(view)view.refresh(state,raysOn?result:{...result,lines:[]},selected,pending,guided&&!exam?plan.pins:[],zoom,prefs.current,routes);
 }
 function connect(pin) {
-  if (state.wires.length>=240){notify(tr("Maximum of 240 leads.","अधिकतम 240 तार।"));return}
+  if (state.wires.length>=240){notify("Maximum of 240 leads.");return}
   if (pending && pending !== pin && !state.wires.some((w) => w.includes(pin) && w.includes(pending))) {
     checkpoint();
     state.wires.push([pending, pin]);
@@ -443,18 +442,18 @@ function inspect() {
   const a = current(),
     panel = $("inspector");
   panel.innerHTML = "";
-  if (!a){panel.textContent=tr("Select equipment to adjust it.","नियंत्रण के लिए उपकरण चुनें।");return}
+  if (!a){panel.textContent="Select equipment to adjust it.";return}
   const g = gear[a.type];
   panel.innerHTML = `<div class="row"><h2>${label(a)}</h2><button id="dismiss" aria-label="Deselect">✕</button></div>
-  <p>${tr(g.description,g.ports.length?"दो सिरों को चुनकर तार लगाएं।":"खिसकाएं या तीर कुंजियों से स्थान बदलें।")}</p>
+  <p>${g.description}</p>
   <div id="outputs"></div>`;
   if(isSupply(a)){
-    const btn=action(panel,a.off?tr("Turn power on","विद्युत चालू करें"):tr("Turn power off","विद्युत बंद करें"),()=>operate(a,"power"),"wide");
+    const btn=action(panel,a.off?"Turn power on":"Turn power off",()=>operate(a,"power"),"wide");
     btn.id="powerToggle";btn.setAttribute("aria-pressed",String(!a.off));
   }
   if(isAmmeter(a.type)){
     const wrap=document.createElement("label"),select=document.createElement("select");
-    wrap.textContent=tr("Current meter","धारामापी का प्रकार");
+    wrap.textContent="Current meter";
     select.id="ampType";
     for(const type of ["amp","milli","micro"])select.add(new Option(nameOf(type),type,false,type===a.type));
     select.onchange=()=>{
@@ -465,12 +464,12 @@ function inspect() {
     wrap.append(select);panel.append(wrap);
   }
   if(["key","tap","switch"].includes(a.type)){
-    action(panel,a.p[0]?tr("Close key","कुंजी लगाएं"):tr("Open key","कुंजी खोलें"),()=>operate(a,"toggle"),"wide").id="keyToggle";
+    action(panel,a.p[0]?"Close key":"Open key",()=>operate(a,"toggle"),"wide").id="keyToggle";
   }
   const spec=scaleSpec(a);
   if(spec){
-    action(panel,tr("Magnify scale","पैमाना बड़ा करें"),()=>magnify(a,label(a),result,state),"wide").id="magnify";
-    if(state.realistic) action(panel,a.zeroed?tr("Reset zero adjustment","शून्य समायोजन हटाएं"):tr("Calibrate zero","शून्य समायोजित करें"),()=>{checkpoint();a.zeroed=!a.zeroed;render()},"wide").id="calibrate";
+    action(panel,"Magnify scale",()=>magnify(a,label(a),result,state),"wide").id="magnify";
+    if(state.realistic) action(panel,a.zeroed?"Reset zero adjustment":"Calibrate zero",()=>{checkpoint();a.zeroed=!a.zeroed;render()},"wide").id="calibrate";
   }
   accessoryControls({state,a,panel,checkpoint,render,changeRange:guided&&lesson().kind==="iv",exam,select:id=>{selected=id;render()}});
   if (g.ports.length) {
@@ -479,7 +478,7 @@ function inspect() {
       const link = document.createElement("button");
       link.className = "wide";
       link.textContent =
-        tr("Disconnect ","हटाएं · ") +
+        "Disconnect " +
         pair
           .map((pin) => {
             const b = state.parts.find((x) => x.id === parseInt(pin));
@@ -499,9 +498,9 @@ function inspect() {
     const obj = i < a.p.length ? a.p : a,
       k = i < a.p.length ? i : i === a.p.length ? "x" : "y";
     const field = document.createElement("label");
-    field.append(t(name));
+    field.append(name);
     const input = document.createElement(names ? "select" : "input");
-    if (names) names.forEach((v, j) => input.add(new Option(t(v), j)));
+    if (names) names.forEach((v, j) => input.add(new Option(v, j)));
     else Object.assign(input, { type: "number", min, max, step });
     input.value = obj[k];
     input.dataset.setting=String(k);
@@ -511,7 +510,7 @@ function inspect() {
     if (!names) {
       range = document.createElement("input");
       Object.assign(range, { type: "range", min, max, step, value: obj[k] });
-      range.setAttribute("aria-label", t(name) + tr(" slider"," स्लाइडर"));
+      range.setAttribute("aria-label", name + " slider");
       range.onpointerdown = checkpoint;
       range.onkeydown=e=>{if(!e.repeat&&e.key!=="Tab")checkpoint()};
       range.oninput = () => {
@@ -536,7 +535,7 @@ function inspect() {
   });
   panel.insertAdjacentHTML(
     "beforeend",
-    `<div class="row"><button id="rotate">↻ ${tr("Rotate","घुमाएँ")}</button><button id="remove">${tr("Remove","हटाएँ")}</button></div>`,
+    `<div class="row"><button id="rotate">↻ Rotate</button><button id="remove">Remove</button></div>`,
   );
   $("rotate").onclick = () => {
     checkpoint();
@@ -575,28 +574,28 @@ function update() {
   const measuredData=measured(state,result.out),data=a=>measuredData[a.id]||{};
   if (current() && $("outputs"))
     $("outputs").innerHTML = observation(current().type,data(current()))+Object.entries(data(current()))
-      .map(([k, v]) => `<div class="row hint">${t(k)}<b>${fmt(v)}</b></div>`)
+      .map(([k, v]) => `<div class="row hint">${k}<b>${fmt(v)}</b></div>`)
       .join("");
   readings=observe(state, guided?lesson():null,result);
   $("values").innerHTML =
     Object.entries(readings)
       .slice(0, 3)
-      .map(([k, v]) => `<div>${t(k.split(" · ").at(-1))}<b>${fmt(v)}</b></div>`)
+      .map(([k, v]) => `<div>${k.split(" · ").at(-1)}<b>${fmt(v)}</b></div>`)
       .join("") || "Select an instrument to measure";
   $("rowCount").hidden=!state.rows.length;$("rowCount").textContent=state.rows.length;
   if (warning && warning.startsWith("Add "))
     $("category").title = "Choose For this experiment to filter equipment";
   $("tip").textContent = pending
-    ? tr("Choose another terminal to connect","दूसरा सिरा चुनें")
-    : (exam&&warning?tr("Check your setup before recording.","माप से पहले संयोजन जाँचें।"):advice(warning)) || (view?tr("Drag the table to orbit · Select terminals to wire","घुमाने के लिए मेज़ खींचें · तार के लिए सिरे चुनें"):tr("Drag to move · Select terminals to wire · Tap a part for controls","खिसकाएं · सिरे जोड़ें · नियंत्रण के लिए उपकरण चुनें"));
+    ? "Choose another terminal to connect"
+    : (exam&&warning?"Check your setup before recording.":warning) || (view?"Drag the table to orbit · Select terminals to wire":"Drag to move · Select terminals to wire · Tap a part for controls");
   if(result.optics&&!warning&&!pending&&!exam){
-    $("tip").textContent=view?tr("Drag the table to orbit · Select a part for controls","मेज़ घुमाएँ · नियंत्रण के लिए उपकरण चुनें"):
-      result.optics.p?tr("Change incidence in Ray diagram or select the glass","किरण आरेख या काँच से आपतन कोण बदलें"):
-      tr("Drag along the axis · Arrow keys fine-tune positions","अक्ष के साथ खिसकाएँ · तीर कुंजियों से सूक्ष्म समायोजन करें");
+    $("tip").textContent=view?"Drag the table to orbit · Select a part for controls":
+      result.optics.p?"Change incidence in Ray diagram or select the glass":
+      "Drag along the axis · Arrow keys fine-tune positions";
   }
   if (current() && !warning && !pending && innerWidth <= 860)
     $("tip").textContent = label(current()) + " · Edit settings below Equipment";
-  if(state.rows.length>=500)$("tip").textContent=tr("500 readings saved. Export the notebook before starting another series.","500 माप दर्ज हैं। नई शृंखला से पहले नोटबुक डाउनलोड करें।");
+  if(state.rows.length>=500)$("tip").textContent="500 readings saved. Export the notebook before starting another series.";
   $("tip").className = warning && !pending ? "warn" : "";
   $("record").disabled = spectator() || !Object.keys(readings).length || !!warning || state.rows.length>=500;
   lightTools.display();
@@ -612,8 +611,8 @@ function refreshStar(){
 window.addEventListener("labstars",refreshStar);
 function render() {
   refreshStar();
-  $("section").textContent = guided ? t(lesson().subject)+" · "+t(lesson().section) : tr("Open workbench","खुली मेज़");
-  $("title").textContent = guided ? titleOf(lesson()) : t("Free lab");
+  $("section").textContent = guided ? lesson().subject+" · "+lesson().section : "Open workbench";
+  $("title").textContent = guided ? lesson().title : "Free lab";
   $("free").classList.toggle("active", !guided);
   $("guided").classList.toggle("active",guided&&!exam);
   $("exam").classList.toggle("active",!!exam);
@@ -632,7 +631,7 @@ $("record").onclick = () => {
  state.trials.push(trial(guided?lesson():null,state,readings));
  state.rows.push({...readings});
  render();
- notify(tr("Reading added to Notebook","माप नोटबुक में जोड़ा गया")+" · "+state.rows.length);
+ notify("Reading added to Notebook"+" · "+state.rows.length);
 };
 function blank(i){
  const l=lessons[i];
@@ -650,7 +649,7 @@ function openWork(i,data=blank(i)){
 function start(i,starred=false){
  const draft=read("draft-"+i,null);
  checkpoint();openWork(i,draft||(starred?layout(lessons[i]):blank(i)));
- if(draft&&(draft.rows.length||draft.notes))notify(tr("Resumed your work","आपका काम फिर खोला गया"));
+ if(draft&&(draft.rows.length||draft.notes))notify("Resumed your work");
  if(location.hash==="#starred")history.replaceState(null,"",location.pathname+location.search);
 }
 function cleanHistory(){
@@ -660,13 +659,12 @@ let previous;
 const spectator=()=>!!room?.connected&&!room.driver;
 function setLocks(){
  for(const id of ["shelf","tools","bench","space","guide","inspector","record","lightStrip"])$(id).inert=spectator();
- $("language").disabled=!!room?.connected;
  for(const id of ["free","guided","save","saved","choose"])$(id).disabled=!!(exam||assignment||room?.connected);
  $("classroom").disabled=!!exam;
  $("exam").disabled=!!(assignment||room?.connected);
  document.querySelector('[data-panel="tutor"]').hidden=!!exam;
  const guide=document.querySelector('[data-panel="guide"]');
- guide.textContent=exam?tr("Paper","प्रश्नपत्र"):tr("Guide","मार्गदर्शिका");
+ guide.textContent=exam?"Paper":"Guide";
 }
 function leaveSession(){
  $("session").hidden=true;$("session").replaceChildren();
@@ -684,12 +682,12 @@ const assessment=setupExam({
 $("exam").onclick=()=>assessment.intro(lesson().subject);
 $("choose").onclick=()=>dashboard(lesson(),start);
 $("options").onclick=()=>{
- show(tr("Bench settings","मेज़ की सेटिंग"));
+ show("Bench settings");
  for(const [obj,key,title,detail] of [
-  [prefs,"wood",tr("Wooden workbench","लकड़ी की मेज़"),tr("Turn off for the dotted grid.","बंद करने पर बिंदु जाल दिखेगा।")],
-  [prefs,"snap",tr("Align optical centres when close","पास होने पर प्रकाशीय केंद्र मिलाएं"),tr("Hold Alt while dragging for independent motion.","स्वतंत्र गति के लिए खींचते समय Alt दबाएँ।")],
-  [prefs,"current",tr("Animate current","धारा का प्रवाह"),tr("Dots show conventional flow. AC alternates. Speed is illustrative.","बिंदु धारा की दिशा दिखाते हैं। चाल सांकेतिक है।")],
-  [state,"realistic",tr("Realistic readings","वास्तविक माप"),tr("Add rounding, zero error and small scatter to instrument readings. Calibrate from Controls.","माप में शून्य त्रुटि और छोटा विचलन जोड़ें। नियंत्रण से शून्य ठीक करें।")]
+  [prefs,"wood","Wooden workbench","Turn off for the dotted grid."],
+  [prefs,"snap","Align optical centres when close","Hold Alt while dragging for independent motion."],
+  [prefs,"current","Animate current","Dots show conventional flow. AC alternates. Speed is illustrative."],
+  [state,"realistic","Realistic readings","Add rounding, zero error and small scatter to instrument readings. Calibrate from Controls."]
  ]){
    const field=document.createElement("label");field.className="pref";
    const input=document.createElement("input");input.type="checkbox";input.checked=!!obj[key];input.id="pref-"+key;
@@ -747,7 +745,7 @@ $("book").onclick=()=>{
     notebook({state:structuredClone(state),l:guided?lesson():null,checkpoint:()=>{},change:()=>{},redraw:()=>{}});
     $("notes").readOnly=true;
     $("clear").previousElementSibling.disabled=true;$("clear").disabled=true;
-    $("heading").textContent=tr("Notebook · view only","नोटबुक · केवल देखें");
+    $("heading").textContent="Notebook · view only";
     return;
  }
  notebook({state,l:guided?lesson():null,exam,checkpoint,change:()=>{persist();instructions()},redraw:render,assignment,submit:()=>classwork.submit()});

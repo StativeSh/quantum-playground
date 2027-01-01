@@ -88,6 +88,15 @@
 <button data-icon="settings" data-panel="inspector">Controls</button>
 <button data-panel="tutor" data-icon="spark">Tutor</button>
 </div>
+<section id="wireCheck" aria-label="Wiring feedback" hidden>
+<div role="status" aria-atomic="true">
+<div class="wireHeading"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 12h4l3-9 6 18 3-9h4"/></svg><h2 id="faultTitle"></h2></div>
+<div id="faultDetail"></div>
+<p id="faultReason"></p>
+<p id="faultFix"></p>
+</div>
+<button id="wireRepair" hidden></button>
+</section>
 <div id="guide"></div>
 <div id="inspector" hidden></div>
 <div id="tutor" hidden></div>

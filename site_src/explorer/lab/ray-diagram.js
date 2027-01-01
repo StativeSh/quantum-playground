@@ -66,7 +66,7 @@ function train(o, lines) {
     const sx = o.screen.x;
     s += box(sx - 2, y - 86, 4, 172, "#f6f9ffa6") + tick(sx, 35, tr("Screen", "पर्दा"), muted);
   }
-  const x1 = o.firstX;
+  const x1 = o.mark ?? o.firstX;
   if (b && Number.isFinite(x1) && x1 > 0 && x1 < 790) {
     s += dash(`M${x1} 78V237`, sky) + tick(x1, 70, "I₁", sky);
   }
@@ -90,7 +90,7 @@ function train(o, lines) {
   else if (!o.infinite)
     s += object(o.imageX, y, o.imageH * z, o.returning ? "O′" : b ? "I₂" : "I", teal, o.virtual);
   if (b) {
-    s += measure(b.x, x1, 304, (o.returning ? "R" : "u₂") + " = " + fmt(o.virtualObject) + " cm", sky);
+    s += measure(b.x, x1, 304, (o.returning ? "R" : "u₂") + " = " + fmt((x1 - b.x) / cm) + " cm", sky);
     if (!o.returning) s += measure(b.x, o.imageX, 343, "v₂ = " + fmt(o.imageDistance) + " cm", teal);
     else s += measure(o.source.x, a.x, 304, "u = " + fmt(o.u) + " cm", amber);
   } else {

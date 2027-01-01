@@ -1,3 +1,4 @@
+import {addRoom} from "./room.js";
 import {isButton} from "./controls.js";
 import * as T from "./vendor/three.module.min.js";
 import {makeKit,release} from "./models.js";
@@ -37,12 +38,7 @@ export function createSpace(host,tile,api){
  surface.position.y=-13;surface.receiveShadow=true;scene.add(surface);
  const skirt=new T.Mesh(new T.BoxGeometry(848,48,649),new T.MeshStandardMaterial({color:"#663a1f"}));
  skirt.position.y=-46;scene.add(skirt);
- const floor=new T.Mesh(new T.PlaneGeometry(4000,4000),new T.MeshStandardMaterial({color:"#bacaca"}));
- floor.rotation.x=-Math.PI/2;floor.position.y=-120;floor.receiveShadow=true;scene.add(floor);
- for(const x of [-380,380])for(const z of [-270,270]){
-   const leg=new T.Mesh(new T.BoxGeometry(47,110,47),new T.MeshStandardMaterial({color:"#603c2e"}));
-   leg.position.set(x,-72,z);scene.add(leg);
- }
+ addRoom(scene);
  let theta=-.16,tilt=.56,scale=1,center=V(0,15,0),opticalAngle=false;
  let priorMode;
  let changing=true,active=true,animations=[],frame=0,last=-100;

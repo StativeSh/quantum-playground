@@ -1454,6 +1454,17 @@ def test_lab_optics_diagrams_and_readings(browser):
             assert "Coincidence" in page.inner_text("#opticStatus")
         else:
             assert "-60" in page.inner_text("#values")
+            # The screen can sit at a virtual image coordinate. It cannot
+            # project that image or supply a mark for a second lens.
+            page.click("#opticalDetail")
+            page.click("#detailLift")
+            set_slider(page, "opt-x-0", 43.3)
+            set_slider(page, "opt-x-3", 33.2)
+            assert "Virtual" in page.inner_text("#lightMessage")
+            assert "Mark" not in page.inner_text("#detailLift")
+            assert page.is_disabled("#findFocus")
+            assert page.is_disabled("#lightRecord")
+            page.click("#close")
     choose_practical(page, 12)
     page.click("#opticalDetail")
     set_slider(page, "opt-1-0", 10)

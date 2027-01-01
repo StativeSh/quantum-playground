@@ -1,13 +1,20 @@
 import { $, tr, fmt, show, content, modal, action, write } from "./ui.js";
 import { advice, nameOf, t } from "./locale.js";
 import { gear } from "./equipment.js";
-import { cm, railParts, mirror } from "./optics.js";
+import { cm, railParts } from "./optics.js";
 import { diagram } from "./ray-diagram.js";
 
 const degrees = (a) => fmt((a * 180) / Math.PI) + "°";
 const bounded = (x) => Math.min(735, Math.max(65, x));
 const length = (x) => fmt(x) + " cm";
 const removable = (o) => !!o && o.primary.type === "convex" && ["vm", "concave"].includes(o.secondary?.type);
+const canMark = (o) =>
+  o.screen &&
+  !o.virtual &&
+  !o.infinite &&
+  Math.abs(o.focusError) <= 0.5 &&
+  Math.abs(o.screen.y - o.axis) <= 8 &&
+  o.screen.rotation % 180 === 0;
 const position = (o, part) =>
   (part && part === o?.secondary && part.parked) || (part?.type === "screen" && o?.returning);
 export function onAxis(part, parts, prefs) {
@@ -86,7 +93,7 @@ function measurements(o) {
     ];
   if (o.inserted)
     return [
-      ["u₂", length(o.virtualObject)],
+      ["u₂", length(o.mark == null ? o.virtualObject : (o.mark - o.secondary.x) / cm)],
       ["v₂", length(o.imageDistance)],
       ["m", fmt(o.magnification)],
       [tr("Spacing", "अंतर"), length(o.distance)],
@@ -142,7 +149,8 @@ export function setupLightTools(api) {
     const o = info();
     if (!removable(o)) return;
     move(() => {
-      if (o.secondary.parked && o.screen && Math.abs(o.focusError) <= 0.5) {
+      if (!o.secondary.parked) delete api.read().state.imageMark;
+      if (o.secondary.parked && canMark(o)) {
         api.read().state.imageMark = { object: o.source.x, lens: o.primary.x, f: o.F, x: o.screen.x };
       }
       o.secondary.parked = !o.secondary.parked;
@@ -175,7 +183,7 @@ export function setupLightTools(api) {
   function caption(o) {
     if (!o.secondary.parked)
       return o.secondary.type === "vm" ? tr("Lift mirror", "दर्पण हटाएँ") : tr("Lift lens", "लेंस हटाएँ");
-    if (Math.abs(o.focusError) <= 0.5) return tr("Mark I₁ & insert", "I₁ अंकित कर लगाएँ");
+    if (canMark(o)) return tr("Mark I₁ & insert", "I₁ अंकित कर लगाएँ");
     return o.secondary.type === "vm" ? tr("Insert mirror", "दर्पण लगाएँ") : tr("Insert lens", "लेंस लगाएँ");
   }
   function display() {
@@ -214,7 +222,11 @@ export function setupLightTools(api) {
       btn.disabled =
         !o ||
         (o.kind !== "microscope" &&
-          ((o.virtual && !o.returning) || !Number.isFinite(dest) || dest < 65 || dest > 735));
+          ((o.virtual && !o.returning) ||
+            !Number.isFinite(dest) ||
+            dest < 65 ||
+            dest > 735 ||
+            (o.returning && dest <= o.primary.x)));
     }
     if ($("detailLift") && removable(o)) $("detailLift").textContent = caption(o);
     const msg = $("lightHelp");

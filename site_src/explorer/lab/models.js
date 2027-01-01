@@ -158,6 +158,10 @@ export function makeKit(){
    }else if(icon==="key"){
      base();
      for(const x of [-30,30]){drum(x,15,0,9,13,brass);drum(x,22,0,4,4,steel)}
+     // Keep the handle's original position clickable when the arm is raised.
+     // The ends and outer rim of the base still work as drag handles.
+     const hitZone=tag(box(3,30,0,72,40,21,ink,0),"toggle");
+     hitZone.visible=false;
      const angle=v?.52:0;
      tag(box(-30+30*Math.cos(angle),22+30*Math.sin(angle),0,60,5,11,brass),"toggle").rotation.z=angle;
      const x=-30+60*Math.cos(angle);

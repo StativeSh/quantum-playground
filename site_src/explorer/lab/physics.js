@@ -104,6 +104,11 @@ export function check(state, l, result, plan=connections(state,l)) {
   if(l.instrument==="caliperBody"&&read(0,"Diameter (mm)")<=0)return "Set a positive opening for the sample.";
   if((l.id===11||l.id===9)&&used[2].parked)return "Focus the first image and insert the second element.";
   if(l.id===11&&!(read(2,"u₂ (cm)")>0&&read(2,"v₂ (cm)")>0))return "Insert the concave lens before the first image and refocus.";
+  if(l.id===11){
+    const {mark,firstX,secondary,screen}=result.optics;
+    const x1=mark??firstX;
+    if(!(secondary.x<x1 && x1<screen.x))return "Keep the concave lens before I₁ and focus the screen beyond I₁.";
+  }
   if(l.id===9&&!(read(2,"Mirror to image (cm)")>0))return "Place the mirror between the convex lens and its original image.";
   if(l.id===1&&used[1].type==="wire"&&(used[1].p[1]!==used[6].p[0]||used[1].p[0]!==used[7].p[0]))return "Match gauge and scale to the wire dimensions.";
   if(l.kind==="bridge"){

@@ -2,6 +2,10 @@ import { gear } from "./equipment.js";
 
 export const isSupply = (a) => a.type === "dc" || a.type === "ac";
 export const decades = [10000, 1000, 100, 10, 1];
+const shuntDecades = [100, 10, 1, .1, .01, .001];
+export const placesFor = type => type==="shunt" ? shuntDecades : decades;
+export const knobX = (type,i) => type==="shunt" ? (i-2.5)*16 : (i-2)*20;
+export const placeLabel = p => p>=1000 ? p/1000+"k" : String(p).replace(/^0\./,".");
 export const digit = (v, place) => Math.floor((v + 1e-8) / place) % 10;
 export function setValue(a, v) {
   const [, , min, max, step] = gear[a.type].settings[0];
@@ -83,7 +87,7 @@ export function startTurn(a, control, x, y, space = false) {
   const decade = control?.startsWith("decade-");
   if (!decade && !(control === "knob" && isSupply(a))) return null;
   const place = decade ? +control.slice(7) : 0;
-  const cx = decade ? (decades.indexOf(place) - 2) * 20 : space ? 25 : 26;
+  const cx = decade ? knobX(a.type,placesFor(a.type).indexOf(place)) : space ? 25 : 26;
   const cy = decade ? (space ? 2 : 0) : space ? 14 : 16;
   const p = localControl(a, x, y),
     dx = p.x - cx,

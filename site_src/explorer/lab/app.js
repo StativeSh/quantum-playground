@@ -1,3 +1,5 @@
+import {fineControls} from "./fine-control.js";
+import {bindPatching} from "./patching.js";
 import {setTrainer,trainerSetup,trainerProblem} from "./trainer.js";
 import {accessoryControls,nextWire,reverseLeads} from "./accessories.js";
 import {setupLightTools,onAxis} from "./light-tools.js";
@@ -106,7 +108,6 @@ function checkpoint() {
 }
 function restore(data, historyStep=false) {
   trainer.clear();
-  if(view&&data.state.trainer)backToPlan();
   if(view && index!==data.index){scale(1);view.reset()}
   const keepFilter=historyStep&&guided===data.guided&&index===data.index;
   ({ state, index, guided } = data);
@@ -175,13 +176,12 @@ function backToPlan(){
 }
 $("dimension").onclick=async()=>{
  if(view){backToPlan();return}
- if(state.trainer){checkpoint();delete state.trainer;trainer.clear();render()}
  const b=$("dimension");b.disabled=true;b.textContent="…";
  try{
    const module=await import("./space.js");
    $("space").hidden=false;$("viewport").hidden=true;
    view=module.createSpace($("space"),tile,{
-    pull:motion.pull,drop:motion.drop,turn:(a,...args)=>{turnKnob(a,...args);inspect()},
+    trainer,beginPatch,align:()=>prefs.snap!==false,pull:motion.pull,drop:motion.drop,turn:(a,...args)=>{turnKnob(a,...args);inspect()},
     pins,scale,checkpoint,update,add,render,connect,snap:a=>{onAxis(a,state.parts,prefs);touchBridge(a,state.parts)},selected:current,paintLens:glass.render3D,
     select:id=>{selected=id;pending=null;panel(id==null?"guide":"inspector");render()},
     disconnect:i=>{checkpoint();state.wires.splice(i,1);render()},
@@ -285,10 +285,17 @@ const canTrain=()=>guided&&index===16&&!exam&&!room?.connected&&!assignment;
 const trainer=setTrainer({read:()=>state,checkpoint,render,update,notify,reset:()=>{
   if(!canTrain())return;
   checkpoint();
-  if(view)backToPlan();
   trainer.clear();selected=pending=null;panel("guide");
   trainerSetup(state);render();
 }});
+const fine=fineControls({checkpoint,update,render,operate,change(){inspect();update()}});
+const beginPatch=bindPatching($("stage"),{
+  choose:id=>state.trainer?trainer.push(id):connect(id),
+  patch:(from,to)=>{
+    if(state.trainer)return trainer.patch(from,to);
+    pending=from;connect(to);
+  }
+});
 function localPoint(e){
  return new DOMPoint(e.clientX, e.clientY).matrixTransform(bench.getScreenCTM().inverse());
 }
@@ -323,6 +330,7 @@ function draw() {
   trainer.show(!!state.trainer,prefs.current?result:{...result,flow:[]},plan);
   if(state.trainer){
     motion.cablesFor({parts:[],wires:[]},{});
+    view?.refresh(state,result,null,trainer.pending,[],zoom,prefs.current,[],plan);
     glass.position();
     return;
   }
@@ -432,7 +440,9 @@ bench.onpointerdown = (e) => {
   const turn=startTurn(a,control,origin.x,origin.y);
   if(isButton(control)&&!turn)return operate(a,control,e.shiftKey);
   if(result.optics?.secondary===a&&a.parked||result.optics?.returning&&a.type==="screen"){render();return}
-  drag = {turn,reverse:e.shiftKey,dx:a.x-p.x,dy:a.y-p.y,moved:false,control,origin,startValue:a.p[0]};
+  const o=result.optics;
+  const railY=prefs.snap!==false&&o?.rail&&[o.primary,o.secondary,o.screen,o.source].includes(a)&&Math.abs(a.y-o.axis)<=8?o.axis:null;
+  drag = {turn,railY,reverse:e.shiftKey,dx:a.x-p.x,dy:a.y-p.y,moved:false,control,origin,startValue:a.p[0]};
   bench.setPointerCapture(e.pointerId);
   render();
   $("right").scrollTop = 0;
@@ -467,7 +477,10 @@ bench.onpointermove = (e) => {
   }
   a.x = Math.max(65, Math.min(735, p.x + drag.dx));
   a.y = Math.max(64, Math.min(535, p.y + drag.dy));
-  if(!e.altKey){onAxis(a,state.parts,prefs);touchBridge(a,state.parts)}
+  if(!e.altKey){
+    if(drag.railY!=null)a.y=drag.railY;
+    onAxis(a,state.parts,prefs);touchBridge(a,state.parts);
+  }
   update();
 };
 bench.onpointerup = bench.onpointercancel = e => {
@@ -727,7 +740,7 @@ function update() {
     $("category").title = "Choose For this experiment to filter equipment";
   $("tip").textContent = pending
     ? "Choose another terminal to connect"
-    : (exam&&warning?"Check your setup before recording.":warning) || (view?"Drag the table to orbit · Select a part to zoom in":"Drag equipment or leads · Select two terminals to wire");
+    : (exam&&warning?"Check your setup before recording.":warning) || (view?"Drag the table to orbit · Select a part to zoom in":"Drag between sockets to wire · Click a lead to remove");
   if(result.optics&&!warning&&!pending&&!exam){
     $("tip").textContent=view?"Drag the table to orbit · Select a part for controls":
       result.optics.p?"Change incidence in Ray diagram or select the glass":
@@ -735,6 +748,12 @@ function update() {
   }
   if (current() && !warning && !pending && innerWidth <= 860)
     $("tip").textContent = label(current()) + " · Edit settings below Equipment";
+  if(guided&&!exam&&!pending&&!warning&&lesson().kind==="half"){
+    const target=readings["Half target (div)"],theta=readings["Deflection (div)"];
+    $("tip").textContent=readings["Key open"] ? (target?"Close the key to connect the shunt":"Record the initial deflection with the key open")
+      : readings["G at half (Ω)"] ? "Half deflection reached · Record the reading"
+      : (theta<target?"Increase":"Decrease")+" the shunt resistance to reach θ/2";
+  }
   if(state.rows.length>=500)$("tip").textContent="500 readings saved. Export the notebook before starting another series.";
   if(state.trainer){
     $("tip").textContent=trainer.pending?"Choose the other socket":warning||"Turn the "+(state.trainer.reverse?"right":"left")+" dial · Click a lead to unplug";
@@ -742,6 +761,7 @@ function update() {
   $("tip").className = warning && !pending ? "warn" : "";
   $("record").disabled = spectator() || !Object.keys(readings).length || !!warning || state.rows.length>=500;
   lightTools.display();
+  fine(state,guided?lesson():null,result.optics,readings,!exam&&!spectator());
   if($("seeDiagram"))$("seeDiagram").hidden=$("opticalDetail").disabled||$("lightStrip").hidden;
   refreshTutor();
   $("undo").disabled = spectator()||!undo.length;

@@ -73,7 +73,7 @@ textarea {
     color 0.14s,
     box-shadow 0.14s;
 }
-button:not(:disabled):not(.spaceName, .spacePin):active {
+button:not(:disabled):not(.spaceName, .spacePin, .trainerPort):active {
   transform: translateY(1px);
 }
 button:focus-visible,
@@ -1686,4 +1686,135 @@ dialog.library[open] {
 }
 .pnBoard [data-pn^="patch"]:hover {
   filter: drop-shadow(0 0 3px #fcad30);
+}
+
+/* Projected terminals share pointer capture with the plan view. */
+.patchDrag {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 7;
+  pointer-events: none;
+  fill: none;
+  stroke-linecap: round;
+}
+#stage .snapFrom,
+#stage .snapTo {
+  filter: drop-shadow(0 0 5px #ffd24a);
+  outline: 3px solid #ffbd24;
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+#stage .snapTo {
+  outline-color: #00bc89;
+  filter: drop-shadow(0 0 5px #00c69b);
+}
+.spaceLabels button.trainerPort {
+  background: transparent;
+  color: transparent;
+  border: 0;
+  width: 22px;
+  height: 22px;
+  box-shadow: none;
+  border-radius: 50%;
+  cursor: crosshair;
+  padding: 0;
+}
+.spaceLabels button.trainerPort:hover {
+  outline: 2px solid #ffc764;
+}
+
+#fineStrip:not([hidden]) {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  padding: 10px 16px;
+  border-top: 1px solid var(--grid);
+  background: var(--plate);
+  font-size: 13px;
+}
+#fineStrip > div:first-child {
+  min-width: 94px;
+  display: grid;
+  gap: 2px;
+}
+#fineStrip output {
+  color: var(--accent);
+  font: 500 13px var(--font-mono);
+  white-space: nowrap;
+}
+#fineStrip button {
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+#fineStrip select {
+  padding: 1px 5px;
+  font-size: 13px;
+  max-width: 155px;
+}
+#fineStrip [hidden] {
+  display: none;
+}
+.fineTrack {
+  flex: 1;
+  min-width: 50px;
+}
+#fineRange {
+  margin: 0;
+  width: 100%;
+  display: block;
+  cursor: ew-resize;
+}
+#fineTicks {
+  margin: 3px 7px 0;
+  height: 7px;
+  opacity: 0.75;
+  background:
+    repeating-linear-gradient(to right, var(--muted) 0 1px, transparent 1px 10%),
+    repeating-linear-gradient(to right, var(--muted) 0 1px, transparent 1px 2%) top/100% 3px no-repeat;
+}
+#nullGauge {
+  width: 145px;
+  text-align: center;
+  position: relative;
+  padding: 3px 0 0;
+}
+#nullGauge span {
+  display: block;
+  height: 10px;
+  border-bottom: 1px solid var(--grid);
+  background: repeating-linear-gradient(to right, var(--muted) 0 1px, transparent 1px calc(100% / 12));
+  margin-bottom: 5px;
+}
+#nullGauge i,
+#nullGauge b {
+  position: absolute;
+  top: 1px;
+  width: 3px;
+  height: 14px;
+  background: var(--orange);
+  transform: translateX(-50%);
+  z-index: 1;
+}
+#nullGauge b {
+  background: var(--success);
+  width: 7px;
+  opacity: 0.65;
+  z-index: 0;
+}
+#nullGauge output {
+  color: var(--fg);
+}
+#projectedImage {
+  position: absolute;
+  bottom: 18px;
+  right: 18px;
+  width: 88px;
+  height: 92px;
+  pointer-events: none;
+  border: 4px solid #2a3335;
+  border-radius: 5px;
+  box-shadow: 0 3px 10px #3a2e2266;
+  z-index: 1;
 }

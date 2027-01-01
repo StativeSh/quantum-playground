@@ -102,6 +102,7 @@ function rail(a) {
   return (
     `<g transform="translate(${start} 0)">` +
     box(28, -13, 744, 34, dark, 4) +
+    box(30, -20, 740, 5, silver, 2) + box(30, 15, 740, 5, silver, 2) +
     box(30, -16, 740, 32, steel, 4) +
     box(33, -12, 734, 22, "#eff0e8", 1) +
     range(121, (i) => {

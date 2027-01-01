@@ -3,7 +3,7 @@ import { gear,currentUnit } from "./equipment.js";
 import { fluidColour, observation } from "./chemistry.js";
 
 import {range,dark,silver,brass,ink,box,disc,path,text,screw,action,wood,stand,rail,glass,ruler} from "./drawing.js";
-import {bands,brightness,decades,digit} from "./controls.js";
+import {bands,brightness,placesFor,knobX,placeLabel,digit} from "./controls.js";
 export {defs} from "./drawing.js";
 
 function meter(a,value){
@@ -22,6 +22,7 @@ function meter(a,value){
  const unit=kind==="A"?currentUnit(a.type):kind;
  return box(-54,-37,108,77,dark,10)+box(-52,-36,104,72,"url(#casing)",9)+
  box(-46,-31,92,59,"#0b1521",7)+box(-44,-29,88,55,"#f9f3da",5)+
+ (gal?path("M-32 -7 A43 43 0 0 1 32 -7",silver,4)+path("M0 -26V-15","#007567",1.5)+text(-31,13,"−",7)+text(31,13,"+",7):"")+
  path("M-34.9 -9.45 A47 47 0 0 1 34.9 -9.45",dark,.6)+arc+marks+
  text(0,9,unit,13)+
  `<g class="meterNeedle" transform="translate(0 22) rotate(${meterAngle(a,value)})">${path("M1 0V-44","#37271d40",1.6)}${path("M0 3V-45","#ac3224",1.12)}</g>`+
@@ -48,13 +49,14 @@ function supply(a){
  range(11,i=>`<g transform="translate(26 16) rotate(${i*27-135})">${box(-.45,-17,.9,i%5?1.4:2.6,"#e3e6dc",0)}</g>`)+
  action("knob",knob(26,16,14,v*9-135));
 }
-function resistanceBox(v){
+function resistanceBox(v,type){
+ const shunt=type==="shunt",r=shunt?7:9;
  return box(-56,-29,112,63,"#773f20",6)+box(-55,-31,110,59,"url(#walnut)",5)+box(-51,-28,102,52,"url(#bakelite)",4)+
- box(-36,-25,72,14,"#000e14")+text(0,-15,+v.toFixed(2)+" Ω",9,"#9ce6d1")+screw(-45,-21)+screw(45,-21)+
- decades.map((place,i)=>{
-    const x=i*20-40,n=digit(v,place);
-    return action("decade-"+place,box(x-10,-10,20,27,"transparent")+knob(x,0,9,n*30-135)+
-      text(x,3,n,7,"#fff")+text(x,16,["10k","1k","100","10","1"][i],5.8,"#f6dba7"));
+ box(-36,-25,72,14,"#000e14")+text(0,-15,(shunt?"S  ":"R  ")+(+v.toFixed(3))+" Ω",9,"#9ce6d1")+screw(-45,-21)+screw(45,-21)+
+ placesFor(type).map((place,i)=>{
+    const x=knobX(type,i),n=digit(v,place);
+    return action("decade-"+place,box(x-r-1,-10,2*r+2,27,"transparent")+knob(x,0,r,n*30-135)+
+      text(x,3,n,7,"#fff")+text(x,16,placeLabel(place),5.8,"#f6dba7"));
  }).join("");
 }
 function light(a,data){
@@ -89,7 +91,7 @@ export function face(a,value,data={}){
  if(["A","V","G"].includes(icon))return meter(a,value);
  if(icon==="M")return box(-30,-39,60,79,"#dd8c1d",8)+box(-27,-36,54,73,dark,7)+box(-22,-29,44,20,"#d4e3c1")+text(0,-15,data.OL?"OL":+value.toPrecision(3),10)+action("cycle",disc(0,12,18,silver)+disc(0,12,16,ink)+`<g transform="translate(0 12) rotate(${v*40-120})">${box(-3,-14,6,19,"#dd8c1d")}</g>`)+text(0,35,gear[t].settings[0][5][v],6,"white");
  if(t==="dc"||t==="ac")return supply(a);
- if(t==="box")return resistanceBox(v);
+ if(t==="box"||t==="shunt")return resistanceBox(v,t);
  if(t==="r")return path("M-50 0H50",silver,4)+box(-32,-11,64,22,"url(#ceramic)",10)+
  bands(v).map((color,i)=>box([-21,-12,-3,16][i],-10.9,5,21.8,color,1)).join("")+
  box(-24,-8,47,3,"#ffffff52")+text(0,21,+v.toFixed(2)+" Ω",7);

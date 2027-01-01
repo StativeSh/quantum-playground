@@ -1576,6 +1576,110 @@ def test_lab_pn_trainer(browser):
     page.close()
 
 
+def test_lab_drag_patch_and_fine_controls(browser):
+    page = lab_page(browser)
+    page.emulate_media(reduced_motion="reduce")
+
+    def drag_socket(a, b, snap=True):
+        def centre(locator):
+            r = page.locator(locator).bounding_box()
+            return r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
+
+        x, y = centre(b)
+        page.mouse.move(*centre(a))
+        page.mouse.down()
+        page.mouse.move(x + 6, y + 3 if snap else y + 65, steps=3)
+        assert page.locator(".patchDrag").count() == 1
+        assert page.locator(".snapTo").count() == int(snap)
+        page.mouse.up()
+        assert not page.locator(".patchDrag").count()
+
+    page.click("#free")
+    page.click("#reset")
+    page.click('[data-part="dc"]')
+    page.click('[data-part="r"]')
+    drag_socket('[data-pin="0a"]', '[data-pin="1a"]', False)
+    assert not page.locator("[data-wire]").count()
+    for suffix in "ab":
+        drag_socket(f'[data-pin="0{suffix}"]', f'[data-pin="1{suffix}"]')
+    assert page.locator("[data-wire]").count() == 2
+    page.click("#undo")
+    assert page.locator("[data-wire]").count() == 1
+
+    choose_practical(page, 16)
+    page.click("#pnClear")
+    drag_socket('[data-pn="1b"]', '[data-pn="2a"]')
+    assert "1 fitted" in page.inner_text("#pnCount")
+
+    choose_practical(page, 1)
+    assert page.is_enabled("#record")
+    page.click("#fineMore")
+    assert page.is_disabled("#record")
+    page.click("#fineLess")
+    assert page.is_enabled("#record")
+
+    choose_practical(page, 4)
+    page.click("#record")
+    page.click("#fineKey")
+    assert "Increase" in page.inner_text("#tip")
+    assert page.locator('#bench [data-id="3"] [data-control^=decade]').count() == 6
+    page.click('#bench [data-id="3"] [data-control="decade-1"]')
+    assert float(page.input_value("#fineRange")) == 31
+    set_slider(page, "fineRange", 49.875)
+    assert "Half deflection reached" in page.inner_text("#tip")
+    page.click("#record")
+    assert "2 / 2" in page.inner_text("#trialMeter")
+
+    choose_practical(page, 10)
+    assert page.input_value("#carriage") == "2"
+    sharp = page.eval_on_selector("#projectedImage", "c=>c.toDataURL()")
+    set_slider(page, "fineRange", 100)
+    assert page.is_disabled("#record")
+    assert sharp != page.eval_on_selector("#projectedImage", "c=>c.toDataURL()")
+    page.select_option("#carriage", "1")
+    page.click("#fineMore")
+    assert "53.4" in page.inner_text("#fineValue")
+    assert not page.all_errors
+    page.close()
+
+
+def test_lab_trainer_geometry_and_screen(browser):
+    page = lab_page(browser)
+    results = page.evaluate("""async () => {
+      const {makeKit,release}=await import("./models.js");
+      const {layout,lessons}=await import("./lessons.js");
+      const {trainerSetup}=await import("./trainer.js");
+      const {patchRoute}=await import("./trainer-3d.js");
+      const {simulate}=await import("./physics.js");
+      const kit=makeKit(document.createElement("canvas"));
+      const panels=[false,true].map(reverse=>{
+        const s=trainerSetup({},reverse), board=kit.trainer(s,null);
+        const routes=s.wires.slice(2).map(([a,b])=>{
+           const path=patchRoute(a,b,board,reverse).route;
+           return path[0].x===board.ports[a][0] && path.at(-1).y===board.ports[b][1];
+        });
+        const controls=board.targets.map(p=>p.id);
+        release(board.part);
+        return [board.needles.size,routes.every(Boolean),
+          ["power","volts","amps","dialF","dialR"].every(k=>controls.includes(k))];
+      });
+      kit.dispose();
+      const s=layout(lessons[10]);
+      const sharp=simulate(s).optics.projection;
+      s.parts[2].x+=30;
+      const blurred=simulate(s).optics.projection;
+      s.parts[0].x=s.parts[1].x-50;
+      return {panels,sharp,blurred,virtual:!!simulate(s).optics.projection};
+    }""")
+    assert results["panels"] == [[2, True, True]] * 2
+    assert results["sharp"]["radius"] == pytest.approx(0)
+    assert results["sharp"]["height"] < 0
+    assert results["blurred"]["radius"] == pytest.approx(35 * 30 / 240)
+    assert not results["virtual"]
+    assert not page.all_errors
+    page.close()
+
+
 def test_lab_direct_controls_and_light(browser):
     page = lab_page(browser)
     controls = page.locator("#bench")

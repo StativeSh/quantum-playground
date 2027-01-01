@@ -62,7 +62,9 @@ function rulerMarks(o, rail) {
       Boolean,
     )) {
       html +=
-        path(`M${a.x} ${a.y + 39}V${a.y + 47}M${a.x} ${a.y + 70}V${rail.y - 15}`, "#334755", 2.5) +
+        path(`M${a.x} ${a.y + 39}V${a.y + 47}M${a.x} ${a.y + 70}V${rail.y - 15}`, "url(#steel)", 5) +
+        box(a.x-14,rail.y-24,28,9,"url(#bakelite)",2)+
+        box(a.x-11,rail.y-23,22,4,"url(#steel)",1)+
         path(`M${a.x - 5} ${rail.y - 18}h10l-5 8Z`, red, 1, red);
     }
   }
@@ -108,10 +110,10 @@ function annotation(o) {
   return html;
 }
 export function projection(o) {
-  if (o?.kind !== "train" || !o.screen || o.returning || o.infinite || o.virtual || !Number.isFinite(o.imageH))
+  if (!o?.projection)
     return "";
-  const scale = Math.max(-1.04, Math.min(1.18, o.imageH / 30)),
-    blur = Math.min(10, Math.abs(o.focusError) * 1.2);
+  const scale = Math.max(-1.04, Math.min(1.18, o.projection.height / 30)),
+    blur = Math.min(10, o.projection.radius / 2);
   return group(
     `<g style="filter:blur(${blur}px)" transform="translate(${o.screen.x} ${o.screen.y}) scale(1 ${scale || 1})">` +
       (o.h

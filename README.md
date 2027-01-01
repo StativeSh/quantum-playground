@@ -47,18 +47,24 @@ For local development run `python -m http.server 3000 --directory site_src` and 
   has a 3 V / 10 mA forward setup and a 30 V / 100 µA reverse setup. Turn the dial or
   unplug the five leads and patch the sockets yourself. Record three settings per bias
   and use the separate graph scales in Notebook. The trainer models a silicon junction
-  with a 1 MΩ leakage path and 250 Ω series protection. The 3D bench uses separate components.
-- **Free lab** keeps the current apparatus. Drag equipment, connect two terminals, turn a
+  with a 1 MΩ leakage path and 250 Ω series protection. Select **3D** to orbit the assembled trainer
+  and operate its switches, knobs and sockets. **Use separate components** opens a loose circuit.
+- **Free lab** keeps the current apparatus. Drag between sockets and release when the target turns green, or select two terminals. Turn a
   supply on, turn the rim of a voltage or resistance dial, or drag its centre vertically.
   Drag the jockey along the bridge and hold Shift for fine control. A loose jockey also
   adjusts the bridge when its tip touches the wire. Drag a lead to flex it or click to remove it.
   Meter needles take a moment to settle. Recorded values use the instrument reading directly.
   In **3D** on WebGL 2 devices, select an instrument and choose **Centre & zoom** in Controls.
   Click the zoom percentage to reset the camera.
+- **Metre bridge and galvanometer** practicals have a fine adjustment bar. Move the jockey
+  along the wire, then use the ± controls in 0.1 cm steps. For half deflection, record the
+  initial reading, close the shunt key and adjust S until the pointer meets the half mark.
+  Click a resistance dial to advance it or Shift-click to step back.
 - **Measurements** can include finite scale divisions, zero error and small reading variations.
   Turn these on in **Bench settings**. Press `M` for the magnifying glass and `[` or `]` to
   change its power. Select a meter to practise reading the scale and applying zero correction.
-- **Ray diagram** lets you adjust the optical bench. For the convex mirror and concave lens
+- **Ray diagram** lets you adjust the optical bench. Select a carriage to move it
+  along the rail and watch the screen sharpen or blur. Hold Alt to drag off the rail. For the convex mirror and concave lens
   practicals, lift the second element, focus the first image, mark I₁ and insert the element.
   Use **Notebook** to plot readings, estimate focal length or minimum deviation and export
   a CSV or print a PDF record.

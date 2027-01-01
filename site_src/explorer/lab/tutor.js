@@ -1,3 +1,4 @@
+import { createCoach } from "./circuit-coach.js";
 import { tutorMath } from "./equations.js";
 import { typeset } from "./math.js";
 import { $,action,fmt } from "./ui.js";
@@ -99,7 +100,7 @@ function plotAdvice(l,state,readings){
 function contextReply(query,ctx,force){
  const {state,warning,plan,readings,result,l}=ctx;
  const {a}=matchPart(query,ctx)||{};
- const topic=l||guess(state);
+ const topic=l||(ctx.coach?ctx.coach.lesson:guess(state));
  const {label,confidence}=recognise(query);
  const match=vivaMatch(query);
  if(!force&&match.confidence>.68&&match.confidence>confidence){
@@ -116,6 +117,9 @@ function contextReply(query,ctx,force){
  const hint=()=>(p?.hint||"Change one parameter at a time and record each result.");
  const generic="Select an instrument or choose an experiment. I can check wiring, interpret readings, suggest a graph or predict a change.";
  const status=warning||"No setup warning right now.";
+ if(!l&&!ctx.fault&&ctx.coach?.title&&["setup","wire","next"].includes(intent)){
+   return [status,"Likely setup · "+ctx.coach.title,ctx.coach.lead,ctx.coach.advice].filter(Boolean).join("\n");
+ }
  switch(intent){
    case "trend":return predict(query,ctx);
    case "setup":return !state.parts.length&&!l?generic:ctx.fault||plan?.wrong.length?wiring(ctx):[status,warning?topic?topic.method:"":list(readings)].filter(Boolean).join("\n");
@@ -148,12 +152,13 @@ function contextReply(query,ctx,force){
 export function createTutor(context){
  const el=$("tutor");
  el.innerHTML=`<div class="row"><h2>Lab tutor</h2><button id="clearChat" class="link">Clear</button></div>
- <p class="hint" id="tutorContext"></p><div id="conversation" role="log" aria-live="polite"></div>
+ <p class="hint" id="tutorContext"></p><section id="circuitCoach" hidden></section><div id="conversation" role="log" aria-live="polite"></div>
  <form id="ask"><label>Ask about this bench<textarea id="question" rows="2" maxlength="350" placeholder="What if I double the voltage?"></textarea></label>
  <button class="primary wide" type="submit">Ask tutor</button></form>
  <div id="suggestions"></div>
  <label id="onDevice" hidden class="check"><input type="checkbox" id="model"> Explain with browser AI</label>
  <p class="hint">Local AI matches questions to lab topics and runs predictions on a copy of your setup. Check conclusions against your observations.</p>`;
+ const coach=createCoach(context);
  const history=$("conversation"),input=$("question");
  let previous;
  function clear(){
@@ -164,7 +169,7 @@ export function createTutor(context){
    const message=document.createElement("p");
    message.className=role;history.append(message);
    const ctx=context();
-   const source=role==="reply"?tutorMath(text,ctx?.l||guess(ctx?.state||{parts:[]})):text;
+   const source=role==="reply"?tutorMath(text,ctx?.l||coach.prediction?.lesson||guess(ctx?.state||{parts:[]})):text;
    typeset(message,source,text).then(()=>{history.scrollTop=history.scrollHeight});
    while(history.children.length>12)history.firstElementChild.remove();
    history.scrollTop=history.scrollHeight;
@@ -194,7 +199,7 @@ export function createTutor(context){
    const ctx=context();
    if(!ctx)return;
    post(text,"question");input.value="";
-   const answer=contextReply(text,ctx,force);
+   const answer=contextReply(text,{...ctx,coach:coach.prediction},force);
    post(answer,"reply");
    if(canExplain&&$("model").checked&&ctx.l?.subject.startsWith("Physics"))explain(text,answer,ctx);
  };
@@ -205,6 +210,7 @@ export function createTutor(context){
  for(const [title,intent] of [["Check setup","setup"],["Next step","next"],["Predict a change","trend"],["Plot graph","graph"],["Formula","theory"],["Quiz me","viva"]])action($("suggestions"),title,()=>ask(title,intent));
  return ()=>{
    const ctx=context();
+   coach.refresh();
    const key=ctx?.l?.id??-1;
    if(key!==previous){clear();previous=key}
    if(!ctx)return;

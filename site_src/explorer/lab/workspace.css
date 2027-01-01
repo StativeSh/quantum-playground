@@ -1967,3 +1967,62 @@ dialog.library[open] {
   border-color: var(--wire-color);
   color: var(--wire-color);
 }
+
+#right #coachLink {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--accent-2);
+}
+#circuitCoach {
+  background: var(--surface);
+  border-radius: 6px;
+  padding: 13px 14px;
+  border-left: 3px solid var(--accent-2);
+  margin: 12px 0 18px;
+  font-size: 13px;
+}
+#circuitCoach .row strong {
+  font: 650 16px var(--display);
+}
+#circuitCoach small {
+  color: var(--accent-2);
+  font: 500 10.5px var(--font-mono);
+  text-transform: uppercase;
+}
+#coachFamily:not(:empty) {
+  font: 600 14px/1.35 "Plex", sans-serif;
+  margin: 10px 0 7px;
+}
+#coachFamily:empty {
+  display: none;
+}
+#coachLead {
+  background: var(--plate);
+  font: 500 12px/1.5 var(--font-mono);
+  padding: 7px 8px;
+  border-radius: 4px;
+}
+#coachPractice:not(:empty) {
+  margin: 12px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--grid);
+}
+#right #coachPractice button {
+  padding: 7px 9px;
+  font-size: 13px;
+  white-space: normal;
+  width: 100%;
+  margin-bottom: 5px;
+  background: var(--plate);
+}
+#right #coachPractice button:hover {
+  border-color: var(--accent-2);
+}
+#circuitCoach summary {
+  cursor: pointer;
+  color: var(--accent-2);
+  font-size: 12px;
+}
+#coachPractice [role=status] {
+  color: var(--success);
+}

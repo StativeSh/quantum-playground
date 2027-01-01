@@ -38,7 +38,7 @@ export function trainerProblem(state) {
   return "";
 }
 
-export function setTrainer({ read, checkpoint, render, update, reset, notify }) {
+export function setTrainer({ leadAdded, read, checkpoint, render, update, reset, notify }) {
   const bench = $("bench");
   let pending = null,
     drag = null;
@@ -141,6 +141,7 @@ export function setTrainer({ read, checkpoint, render, update, reset, notify }) 
       if (s.wires.some((w) => w.includes(from) && w.includes(key))) return update();
       if (s.wires.length >= 12) return notify("Unplug a lead before adding another.");
       adjust((s) => s.wires.push([from, key]));
+      leadAdded();
     }
   }
   const target = (e) => e.target.closest("[data-pn]")?.dataset.pn;

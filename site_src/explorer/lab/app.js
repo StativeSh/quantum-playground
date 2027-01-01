@@ -11,6 +11,7 @@ import {magnifier} from "./magnifier.js";
 import {bindStar,practicalIndex} from "./stars.js";
 import {setupPairing} from "./peers.js";
 import {setupClass} from "./classroom.js";
+import {rememberLead} from "./circuit-coach.js";
 import {createTutor} from "./tutor.js";
 import {setupExam} from "./exam.js";
 import {notebook} from "./notebook.js";
@@ -81,7 +82,12 @@ let undo = [],
   warning;
 const lesson = () => lessons[index];
 const lightTools=setupLightTools({read:()=>({result,state,warning,prefs,exam,lesson:guided?lesson():null,assigned:!!assignment}),checkpoint,render});
-const refreshTutor=createTutor(()=>exam?null:{state,selected,l:guided?lesson():null,plan,result,readings,warning,fault});
+const tutorContext=()=>exam?null:{state,selected,l:guided?lesson():null,plan,result,readings,warning,fault,personal:!assignment&&!room?.connected};
+const refreshTutor=createTutor(tutorContext);
+function leadAdded(){
+  rememberLead(tutorContext());
+  refreshTutor();
+}
 const current = () => state.parts.find((a) => a.id === selected);
 const label = (a) => nameOf(a.type) + " " + (a.id + 1);
 let failedStorage=false;
@@ -283,7 +289,7 @@ $("items").ondragstart = (e) => e.dataTransfer.setData("text/plain", e.target.cl
 const bench = $("bench");
 const motion=benchMotion(bench,$("inspector"),()=>view,glass.position);
 const canTrain=()=>guided&&index===16&&!exam&&!room?.connected&&!assignment;
-const trainer=setTrainer({read:()=>state,checkpoint,render,update,notify,reset:()=>{
+const trainer=setTrainer({leadAdded,read:()=>state,checkpoint,render,update,notify,reset:()=>{
   if(!canTrain())return;
   checkpoint();
   trainer.clear();selected=pending=null;panel("guide");
@@ -397,8 +403,12 @@ function connect(pin) {
     checkpoint();
     state.wires.push([pending, pin]);
     pending = null;
-  } else pending = pending ? null : pin;
-  render();
+    render();
+    leadAdded();
+  } else {
+    pending = pending ? null : pin;
+    render();
+  }
 }
 function remove() {
   if (!current()) return;

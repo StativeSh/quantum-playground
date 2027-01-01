@@ -42,7 +42,7 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
  <label ${exam?"hidden":""}>Name on PDF (optional)<input id="student" maxlength="80"></label>
  <div id="reportActions"></div>`;
  for(const [name,v] of intro.slice(1)){
-   const p=document.createElement("p");p.textContent=name+" · "+v;$("intro").append(p);
+   const p=document.createElement("p");const label=document.createElement("strong");label.textContent=name;p.append(label,v);$("intro").append(p);
  }
  const diagram=$("bench").cloneNode(true);
  diagram.querySelector("#benchScene")?.removeAttribute("id");

@@ -1,3 +1,4 @@
+import {reference} from "./reference.js";
 import { $,action,read,write,content,show,modal,panel,notify } from "./ui.js";
 import {lessons,layout} from "./lessons.js";
 import {nameOf, item} from "./equipment.js";
@@ -13,7 +14,7 @@ export function dashboard(l,open,showStars=false){
  content.innerHTML=`<div class="courses"></div>
  <div class="filters"><input id="query" type="search" placeholder="Search titles or equipment" aria-label="Search experiments">
  <select id="chapter" aria-label="Chapter"></select>
- <select id="level" aria-label="Difficulty">${["All levels","Starter","Intermediate","Advanced"].map((d,i)=>`<option value="${i?d:""}">${i?d:d}</option>`).join("")}</select>
+ <select id="level" aria-label="Difficulty">${["All levels","Starter","Intermediate","Advanced"].map((d,i)=>`<option value="${i?d:""}">${d}</option>`).join("")}</select>
  <select id="status" aria-label="Progress"><option>All progress</option><option>In progress</option><option>Completed</option><option>New</option></select></div>
  <div class="row"><div id="total" role="status"></div><button id="restoreIndex" class="link" hidden>Restore nine practicals</button></div><div id="catalogue"></div>`;
  const starTab=action(content.querySelector(".courses"),"",()=>{
@@ -27,7 +28,11 @@ export function dashboard(l,open,showStars=false){
  }
  const list=() => subject==="starred"?starred():lessons.filter(x=>x.subject===subject);
  function switchCourse(){
-   for(const b of content.querySelectorAll("[data-course]"))b.classList.toggle("active",b.dataset.course===subject);
+   for(const b of content.querySelectorAll("[data-course]")){
+     b.classList.toggle("active",b.dataset.course===subject);
+     b.setAttribute("aria-pressed",String(b.dataset.course===subject));
+   }
+   $("catalogue").scrollTop=0;
    $("chapter").replaceChildren(new Option("All chapters",""));
    for(const c of new Set(list().map(x=>x.chapter)))$("chapter").add(new Option(c,c));
    renderList();
@@ -92,7 +97,7 @@ export function track(l,state){
  record[l.id]={count:p.count,done:p.done};
  write("progress",record);
 }
-export function guide({l,state,plan,warning,add,reset,refine,example,recordViva,openBook,guided,assigned}){
+export function guide({l,state,result,plan,warning,add,reset,refine,example,recordViva,openBook,guided,assigned}){
  const el=$("guide");
  const open=el.querySelector("details")?.open;
  if(!guided){
@@ -106,47 +111,82 @@ export function guide({l,state,plan,warning,add,reset,refine,example,recordViva,
  const step=plan.missing.length?0:warning?1:!ready?2:!state.viva?.correct?3:4;
  const steps=["Gather equipment","Set up","Take readings","Viva","Analyse results"];
  const next=plan.missing[0],kit=plan.missing.length?l.kit.map(nameOf).join(", "):l.kit.length+" items in place";
- const copy=[kit,warning||"Setup checked",l.method,"Check your reasoning.",done?"Practical completed.":"Write a conclusion in your notebook."];
- el.innerHTML=`<div class="row"><h2>Experiment guide</h2><span class="tag">${done?"✓":step+1+" / 5"}</span></div>
- <div class="steps">${steps.map((label,i)=>`<div class="step ${done||i<step?"done":i===step?"now":""}"><span>${done||i<step?"✓":i+1}</span><div><b>${label}</b>${i===2?` <strong>${count}/${need}</strong>`:""}${i===step ||i===2?`<p>${copy[i]}</p>`:""}<div id="step${i}"></div></div></div>`).join("")}</div>
+ const task=l.id===0?"Set the current with the rheostat. Record three voltage and current pairs for each wire, then plot V against I.":l.method;
+ const copy=[kit,warning||"All connections and equipment are in place.",task,"Check your reasoning.",done?"Practical completed.":"Write a conclusion in your notebook."];
+ const completed=done&&step===4;
+ const peek=[
+   l.kit.map(nameOf).join(", "),
+   "Arrange the apparatus as shown in the assembly reference below.",
+   task,
+   l.viva||"Answer a question about your observations.",
+   "Compare your readings, calculate the result and write a conclusion in Notebook."
+ ];
+ el.innerHTML=`<div class="row procedure"><span class="mono">Procedure</span><span id="stepNumber" class="mono"></span></div>
+ <div id="sequence" role="group" aria-label="Experiment steps"></div>
+ <div id="currentStep"><div class="row"><h2>${steps[step]}</h2><div id="hintSpot"></div></div>
+ <p>${copy[step]}</p>
+ <div id="step${step}"></div></div>
+ <div id="previewStep" hidden><h2></h2><p></p><button class="link">Return to current step</button></div>
+ <div id="trialMeter"><div class="row"><span>Readings</span><b>${count} / ${need}</b></div>
+ <div aria-hidden="true">${Array.from({length:need},(_,i)=>'<i class="'+(i<count?'filled':'')+'"></i>').join("")}</div></div>
+ <div id="figureSlot"></div>
  <div class="formula">${l.theory}</div>
  <div id="hints"></div>
  <details><summary>Assembly reference</summary><p>${l.kit.map(nameOf).join(", ")}</p><div id="wiring"></div></details>
  <details><summary>Precautions & sources of error</summary><p>${caution(l)}</p></details>
  <a class="hint" href="https://cbseacademic.nic.in/web_material/CurriculumMain27/SecPart2/${l.subject.split(" ")[0]}_SecP2_2026-27.pdf" target="_blank" rel="noopener">CBSE · 2026–27 ↗</a>`;
+ reference($("figureSlot"),l,result);
+ function preview(n){
+   const peekOnly=n!==step;
+   $("stepNumber").textContent=(peekOnly?"Preview ":completed?"Complete · ":"Step ")+(n+1)+" of 5";
+   $("currentStep").hidden=peekOnly;
+   $("previewStep").hidden=!peekOnly;
+   $("previewStep").querySelector("h2").textContent=steps[n];
+   $("previewStep").querySelector("p").textContent=peek[n];
+   [...$("sequence").children].forEach((btn,i)=>btn.setAttribute("aria-pressed",String(i===n)));
+ }
+ steps.forEach((label,i)=>{
+   const complete=i<step||completed;
+   const b=action($("sequence"),complete?"✓":String(i+1),()=>preview(i),complete?"passed":"");
+   b.title=label;
+   b.setAttribute("aria-label",label+(complete?", complete":""));
+   if(i===step)b.setAttribute("aria-current","step");
+ });
+ $("previewStep").querySelector("button").onclick=()=>preview(step);
+ preview(step);
  if(open)el.querySelector("details").open=true;
  if(next)action($("step0"),"Add "+nameOf(next),()=>add(next),"primary wide");
- if(step===2)$("step2").insertAdjacentHTML("beforeend",`<div class="hint">${hint}</div>`);
+
  if(step===2){
    if(l.kind==="rho"&&count>=3)action($("step2"),"Change wire material",()=>refine("wire"),"wide").id="secondWire";
    if(l.kind==="iv")action($("step2"),"Swap diode leads & meter",()=>refine("bias"),"wide").id="reverseBias";
    if(l.kind==="half"&&count===1&&state.parts.find(a=>a.type==="key")?.p[0])action($("step2"),"Close shunt key",()=>refine("shunt"),"wide").id="shuntKey";
  }
- if(step>=3){
+ if(step===3){
    const q=quiz(l);
    $("step3").insertAdjacentHTML("beforeend",`<p>${q.question}</p>`);
    const options=l.id%2?[q.other,q.answer]:[q.answer,q.other];
    if(!state.viva?.correct)for(const a of options)action($("step3"),a,()=>recordViva(a===q.answer),"wide answer");
    if(state.viva)$("step3").insertAdjacentHTML("beforeend",`<p class="feedback">${state.viva.correct?"Correct. "+q.answer:"Try again. Review the formula and compare your readings."}</p>`);
-   if(step===4)action($("step4"),"Open notebook",openBook,"primary wide");
  }
+ if(step===4)action($("step4"),"Open notebook",openBook,"primary wide");
  const sample=layout(l);
  const pairs=plan.pairs.length?plan.pairs:sample.wires;
  const parts=plan.pairs.length?state.parts:sample.parts;
  $("wiring").innerHTML=pairs.map(pair=>"<p>"+pair.map(pin=>pinName(pin,parts)).join(" ↔ ")+"</p>").join("")||l.method;
  const hints=$("hints");
  const messages=[
-  warning?warning:hint,
+  warning||hint,
   plan.needed.length?"Follow the two lit terminals. A misplaced lead is marked in red.":l.method,
   "Open Assembly reference to compare your layout. Show setup loads an example. Undo restores your work."
  ];
- if(!done){
+ if(!completed){
    const msg=document.createElement("p");msg.setAttribute("aria-live","polite");
    let n=0;
-   action(hints,"Hint",()=>{msg.textContent=messages[n++%messages.length];if(n===3)el.querySelector("details").open=true},"link").id="hint";
-   hints.append(msg);
+   action($("hintSpot"),"Hint",()=>{msg.textContent=messages[n++%messages.length];if(n===3)el.querySelector("details").open=true},"link").id="hint";
+   msg.className="guideHint";$("currentStep").append(msg);
  }
  if(!assigned)action(hints,"Show setup",example,"wide").id="example";
- if(state.parts.length)action(hints,"Build from scratch",reset,"wide").id="blank";
+ if(state.parts.length)action(hints,"Start blank",reset,"wide").id="blank";
 }
 

@@ -67,6 +67,19 @@ export function cleanSnapshot(input){
     return {lesson:t.lesson===-1?-1:id(t.lesson),setting:plain(t.setting,2000),group:group(t.group),realistic:!!t.realistic};
  });
  const state={parts,wires,rows,trials,notes:plain(s.notes??"",5000),realistic:!!s.realistic};
+ // The trainer renderer requires fixed part IDs, two internal connections
+ // and a restricted set of exposed sockets for the remaining patch leads.
+ if(s.trainer){
+    const t=s.trainer;
+    requireValue(input.index===16&&input.guided===true&&parts.length===6&&parts.every((p,i)=>p.id===i));
+    requireValue(/^dc key (milli|micro) rheo diode volt$/.test(parts.map(p=>p.type).join(" ")));
+    requireValue(wires[0]?.join(" ")==="0a 1a"&&wires[1]?.join(" ")==="2b 3a");
+    const sockets=new Set(["1b","0b","2a","3b","4a","4b","5a","5b"]);
+    requireValue(wires.slice(2).every(pair=>pair.every(pin=>sockets.has(pin))));
+    state.trainer={reverse:!!t.reverse,forwardV:bounded(t.forwardV,0,3),reverseV:bounded(t.reverseV,0,30),
+      sparePlus:!!t.sparePlus,spareMinus:!!t.spareMinus};
+    requireValue(parts[0].p[0]===(t.reverse?t.reverseV:t.forwardV));
+ }
  if(s.imageMark){
     const m=s.imageMark;
     state.imageMark={x:bounded(m.x,65,735),object:bounded(m.object,65,735),lens:bounded(m.lens,65,735),f:bounded(m.f,2,100)};

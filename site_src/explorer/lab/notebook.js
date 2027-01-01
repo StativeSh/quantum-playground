@@ -20,7 +20,7 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
  const subject=l?l.subject:"Free lab";
  const intro=[
     ["Aim",title],
-    ["Apparatus",state.parts.map(a=>nameOf(a.type)).join(", ")||"—"]
+    ["Apparatus",state.trainer?"PN junction trainer, dual-range meters, patch leads and built-in series protection":state.parts.map(a=>nameOf(a.type)).join(", ")||"—"]
  ];
  if(l&&!exam)intro.push(["Theory",l.theory],["Procedure",l.method]);
  content.innerHTML=`<h2>${title}</h2>
@@ -140,6 +140,7 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
  }
  if(l?.kind==="iv"){
     preset("I–V curve","Diode voltage (V)","Diode current (mA)");
+    preset("Forward · mA","Diode voltage (V)","Forward current (mA)");
     preset("Reverse · µA","Diode voltage (V)","Reverse current (µA)");
  }
  $("measured").oninput=$("reference").oninput=()=>{

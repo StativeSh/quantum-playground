@@ -2,6 +2,8 @@ import { action, content, fmt, show } from "./ui.js";
 
 import { indication, dialSvg } from "./instruments.js";
 import { isAmmeter } from "./equipment.js";
+import { trainerMeter } from "./trainer-art.js";
+import { meterAngle } from "./motion.js";
 import { art } from "./art.js";
 import { range, box, path, text } from "./drawing.js";
 
@@ -87,9 +89,13 @@ export function magnify(a, label, result, state) {
       : a.type === "vernier"
         ? "Read the main scale just before the vernier zero. Add 0.1 mm for each division up to the line that coincides."
         : dial
-          ? "Read at the needle tip and round to the nearest division."
+          ? state.trainer
+            ? `Use the ${a.p[0] === 30 || a.type === "micro" ? "inner" : "outer"} scale. Round the pointer position to the nearest division.`
+            : "Read at the needle tip and round to the nearest division."
           : "The lower scale enlarges the area around the pointer. Each small tick is one division.";
-  const svg = dial
+  const svg = state.trainer && dial
+    ? trainerMeter(a, meterAngle(a, value))
+    : dial
     ? `<svg class="meterPractice" viewBox="-56 -40 112 84">${art(a, value, result.out[a.id])}</svg>`
     : scale
       ? `<svg class="instrumentFace" viewBox="0 0 500 200">${scale}</svg>`

@@ -47,7 +47,7 @@ export function connections(state,l,pending){
  if(missing.length || !l.nets)return base;
  const actual=nodes(state),choices=[l.nets];
  if(l.kind==="pair")choices.push("0a1a 1b2a3a4a 2b3b0b4b");
- const reversible=used.map((a,i)=>passive.has(a.type)||((l.kind==="iv"||l.kind==="test")&&["diode","led"].includes(a.type))?i:-1).filter(i=>i>=0);
+ const reversible=state.trainer?[]:used.map((a,i)=>passive.has(a.type)||((l.kind==="iv"||l.kind==="test")&&["diode","led"].includes(a.type))?i:-1).filter(i=>i>=0);
  const attachedIds=new Set(state.wires.flat().map(p=>parseInt(p)));
  let best,score=Infinity;
  for(const nets of choices){
@@ -58,6 +58,7 @@ export function connections(state,l,pending){
        const spec={},groups=ideal.map((net,k)=>net.map(ref=>{
          const i=parseInt(ref),j=attached.indexOf(i);
          let label=ref.at(-1);
+         if(state.trainer?.reverse && order[i].type==="diode")label=label==="a"?"b":"a";
          if(j>=0&&(mask & (1<<j)))label=label==="a"?"b":"a";
          const pin=order[i].id+label;
          spec[pin]=k;

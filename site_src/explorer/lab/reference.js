@@ -14,17 +14,16 @@ function source(x, y) {
   return `<g transform="translate(${x} ${y})">${path("M-7-12V12 M7-7V7 M-24 0H-7 M7 0H24")}
  ${text(-18, -9, "+")}${text(18, -9, "−")}</g>`;
 }
-function vi(diode) {
+function vi(diode, trainer) {
   return (
     path("M21 80V30H79 M107 30H206 M254 30H279V80H221 M173 80H84 M36 80H21 M153 80V123H183 M211 123H242V80") +
     source(230, 30) +
-    meter(93, 30, "A") +
-    resistor(60, 80, "Rh", 26) +
-    path("M45 92l30-24m-7 0h7v7") +
+    meter(93, 30, trainer ? trainer.reverse ? "µA" : "mA" : "A") +
+    (trainer ? resistor(60, 80, "R", 26) : resistor(60, 80, "Rh", 26) + path("M45 92l30-24m-7 0h7v7")) +
     meter(197, 123, "V") +
     dot(153, 80) +
     dot(242, 80) +
-    (diode ? path("M173 80h14V70l18 10-18 10V80 M205 70v20m0-10h16", "var(--trace)") : resistor(197, 80, "Wire")) +
+    (diode ? `<g transform="${trainer?.reverse ? "translate(394 0) scale(-1 1)" : "translate(0 0)"}">${path("M173 80h14V70l18 10-18 10V80 M205 70v20m0-10h16", "var(--trace)")}</g>` : resistor(197, 80, "Wire")) +
     dot(145, 30) +
     dot(173, 30) +
     text(159, 19, "K") +
@@ -72,22 +71,22 @@ function half() {
     text(221, 101, "K")
   );
 }
-export function circuitSketch(id) {
+export function circuitSketch(id, trainer) {
   const drawing =
-    id === 0 || id === 16 ? vi(id === 16) : [1, 2, 3].includes(id) ? bridge(id) : id === 4 ? half() : "";
+    id === 0 || id === 16 ? vi(id === 16, trainer) : [1, 2, 3].includes(id) ? bridge(id) : id === 4 ? half() : "";
   if (!drawing) return "";
   return `<svg viewBox="0 0 300 148" role="img" aria-label="Circuit schematic" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7">${drawing}</svg>`;
 }
 const expand = `<svg viewBox="0 0 18 18" width="15" height="15" stroke="currentColor" fill="none" stroke-width="1.5"><path d="M7 3H3v4m8-4h4v4M3 11v4h4m4 0h4v-4"/></svg>`;
-export function reference(container, l, result) {
+export function reference(container, l, result, trainer) {
   const optics = !!result.optics && !$("lightStrip").hidden && l.chapter === "Optics";
-  const figure = optics ? diagram(result) : circuitSketch(l.id);
+  const figure = optics ? diagram(result) : circuitSketch(l.id, trainer);
   if (!figure) return;
   const label = optics
     ? result.optics.kind === "diffraction"
       ? "Fringe pattern"
       : "Ray diagram"
-    : "Circuit diagram";
+    : trainer ? (trainer.reverse ? "Reverse bias" : "Forward bias") + " circuit" : "Circuit diagram";
   const button = document.createElement("button");
   button.type = "button";
   button.id = "guideFigure";
@@ -97,7 +96,7 @@ export function reference(container, l, result) {
   button.onclick = () => {
     if (optics) return $("opticalDetail").click();
     show("Circuit diagram", "circuitReference");
-    const key =
+    const key = trainer ? label + " · K — Power switch · R — Series protection · V — Voltmeter" :
       l.id === 4
         ? "R — Series resistance · G — Galvanometer · S — Shunt · K — Shunt key"
         : [1, 2, 3].includes(l.id)

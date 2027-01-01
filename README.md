@@ -43,6 +43,11 @@ For local development run `python -m http.server 3000 --directory site_src` and 
   The shelf starts with the equipment for this practical. Choose **View all** for the
   full inventory and press `/` to search. Collapse either side panel for more bench space.
   Progress depends on the settings you vary and the readings you collect.
+- **[PN junction trainer](https://stativesh.github.io/quantum-playground/explorer/lab/#pn)** (starred practical 08)
+  has a 3 V / 10 mA forward setup and a 30 V / 100 µA reverse setup. Turn the dial or
+  unplug the five leads and patch the sockets yourself. Record three settings per bias
+  and use the separate graph scales in Notebook. The trainer models a silicon junction
+  with a 1 MΩ leakage path and 250 Ω series protection. The 3D bench uses separate components.
 - **Free lab** keeps the current apparatus. Drag equipment, connect two terminals, turn a
   supply on, turn the rim of a voltage or resistance dial, or drag its centre vertically.
   Drag the jockey along the bridge and hold Shift for fine control. A loose jockey also

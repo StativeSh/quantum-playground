@@ -4,7 +4,7 @@ import {scene,overlay} from "./ray-view.js";
 import {route} from "./leads.js";
 import {setValue,adjust,isSupply,isButton,press} from "./controls.js";
 import {magnifier} from "./magnifier.js";
-import {bindStar} from "./stars.js";
+import {bindStar,practicalIndex} from "./stars.js";
 import {setupPairing} from "./peers.js";
 import {setupClass} from "./classroom.js";
 import {createTutor} from "./tutor.js";
@@ -13,7 +13,7 @@ import {notebook} from "./notebook.js";
 import {read,write,modal,show,notify,content,initUI,panel,surface,action,storageWarning,fmt} from "./ui.js";
 import {connections} from "./connections.js";
 import {guide,dashboard,track} from "./guide.js";
-import {trial} from "./learning.js";
+import {trial,progress} from "./learning.js";
 import {observation} from "./chemistry.js";
 import {defs} from "./faces.js";
 import {measured,scaleSpec} from "./instruments.js";
@@ -30,6 +30,10 @@ initUI();
 const tile=surface();
 $("stage").style.setProperty("--maple","url("+tile.toDataURL("image/jpeg",.9)+")");
 const icons = {
+ sidebar:"M3 4h18v16H3zM9 4v16",sideRight:"M3 4h18v16H3zM15 4v16",
+ star:"M12 2.7 15 8.8 21.8 9.8 16.9 14.6 18 21.3 12 18.1 6 21.3 7.1 14.6 2.2 9.8 9 8.8Z",
+ grid:"M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",
+ record:"M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z",
  magnifier:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6M7 10h6m-3-3v6",
  timer:"M20 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 10v5l3 1M9 2h6M17 7l3-3",
  people:"M16 20v-2q0-5-7-5t-7 5v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M17 4q5 3 0 6m1 4q4 0 4 6",
@@ -98,23 +102,28 @@ function checkpoint() {
   if (undo.length > 60) undo.shift();
   redo = [];
 }
-function restore(data) {
+function restore(data, historyStep=false) {
+  const keepFilter=historyStep&&guided===data.guided&&index===data.index;
   ({ state, index, guided } = data);
   selected = pending = null;
   panel("guide");
-  shelf();
+  if(!keepFilter){
+    $("category").selectedIndex=guided?1:0;
+    $("search").value="";
+    shelf();
+  }
   render();
 }
 $("undo").onclick = () => {
   if (undo.length&&!spectator()) {
     redo.push(snapshot());
-    restore(undo.pop());
+    restore(undo.pop(),true);
   }
 };
 $("redo").onclick = () => {
   if (redo.length&&!spectator()) {
     undo.push(snapshot());
-    restore(redo.pop());
+    restore(redo.pop(),true);
   }
 };
 $("reset").onclick = () => {
@@ -128,11 +137,17 @@ $("free").onclick = () => {
   panel("guide");
   guided = false;
   $("category").selectedIndex = 0;
+  $("search").value="";
   shelf();
   render();
 };
 $("guided").onclick = () => {
-  guided = true;
+  if(!guided){
+    guided = true;
+    $("category").selectedIndex=1;
+    $("search").value="";
+    shelf();
+  }
   panel("guide");render();
 };
 function scale(v) {
@@ -188,18 +203,42 @@ function shelf() {
       (g.name + " " + g.group + " " + g.settings.map((a) => a[0]).join(" ")).toLowerCase().includes(s)
     );
   });
-  if(category===1)keys.sort((a,b)=>lesson().kit.indexOf(a)-lesson().kit.indexOf(b));
+  if(category===1){
+    const rank=k=>lesson().kit.includes(k)?lesson().kit.indexOf(k):100;
+    keys.sort((a,b)=>rank(a)-rank(b));
+  }
+  $("all").textContent=category===0 && !s && guided?"Show kit":"View all";
+  $("all").hidden=!guided && !category && !s;
   $("count").textContent = keys.length;
+  $("items").scrollTop=0;
   $("items").innerHTML =
     keys
       .map(
         (k) =>
-          `<button draggable="true" data-part="${k}" title="Add ${nameOf(k)}"><svg viewBox="-62 -43 124 86" aria-hidden="true">${art(item(k, 0))}</svg>${nameOf(k)}</button>`,
+          `<button draggable="true" data-part="${k}" title="Add ${nameOf(k)}"><svg viewBox="-62 -43 124 86" aria-hidden="true">${art(item(k, 0))}</svg><span>${nameOf(k)}</span></button>`,
       )
-      .join("") || "No equipment found";
+      .join("") || '<p class="noParts">No matches. Try another search or choose View all.</p>';
 }
-$("all").onclick=()=>{$("search").value="";$("category").selectedIndex=0;shelf();update()};
-$("category").onchange = $("search").oninput = shelf;
+$("category").selectedIndex=1;
+$("all").onclick=()=>{
+  const kit=guided&&!$("category").selectedIndex&&!$("search").value;
+  $("search").value="";
+  $("category").selectedIndex=kit?1:0;
+  shelf();update();
+};
+for(const [id,cls] of [["drawer","hideShelf"],["panelToggle","hideTools"]]){
+  $(id).onclick=()=>{
+    const hidden=document.querySelector("main").classList.toggle(cls);
+    $(id).setAttribute("aria-expanded",String(!hidden));glass.position();
+  };
+}
+window.addEventListener("keydown",e=>{
+  if(e.key!=="/"||e.altKey||e.ctrlKey||e.metaKey||e.target.matches("textarea,input,select,[contenteditable]")||modal.open||spectator())return;
+  e.preventDefault();
+  if($("drawer").getAttribute("aria-expanded")==="false")$("drawer").click();
+  $("search").focus();$("search").select();
+});
+$("category").onchange = $("search").oninput = () => {shelf();markShelf()};
 function add(type, pos) {
   if (!Object.hasOwn(gear, type)) return;
   if(guided&&lesson().kind==="iv"&&isAmmeter(type)&&!pos){
@@ -445,7 +484,7 @@ function inspect() {
   if (!a){panel.textContent="Select equipment to adjust it.";return}
   const g = gear[a.type];
   panel.innerHTML = `<div class="row"><h2>${label(a)}</h2><button id="dismiss" aria-label="Deselect">✕</button></div>
-  <p>${g.description}</p>
+  <div class="instrumentCard"><svg viewBox="-75 -48 150 96" aria-hidden="true"></svg><p>${g.description}</p></div>
   <div id="outputs"></div>`;
   if(isSupply(a)){
     const btn=action(panel,a.off?"Turn power on":"Turn power off",()=>operate(a,"power"),"wide");
@@ -550,7 +589,7 @@ function inspect() {
 }
 function instructions(){
  if(exam){exam.save(state);exam.guide();return}
- guide({l:lesson(),state,plan,warning,guided,assigned:assignment,
+ guide({l:lesson(),state,result,plan,warning,guided,assigned:assignment,
    refine:kind=>{
      checkpoint();
      if(kind==="wire")nextWire(state);
@@ -565,23 +604,41 @@ function instructions(){
    recordViva:correct=>{checkpoint();state.viva={correct,tries:(state.viva?.tries||0)+1};render()}
  });
 }
+function markShelf(){
+  const counts=new Map();
+  for(const {type} of state.parts)counts.set(type,(counts.get(type)||0)+1);
+  for(const b of $("items").querySelectorAll("button")){
+    b.classList.toggle("needed",!exam&&b.dataset.part===plan.missing[0]);
+    const n=counts.get(b.dataset.part);
+    if(n>1)b.dataset.quantity=n;
+    else delete b.dataset.quantity;
+  }
+}
 function update() {
   result = simulate(state);
   plan=guided?connections(state,lesson(),pending):{pins:[],wrong:[],missing:[]};
   warning=guided?check(state,lesson(),result,plan):result.warnings[0];
-  for(const b of $("items").querySelectorAll("button"))b.classList.toggle("needed",!exam&&b.dataset.part===plan.missing[0]);
+  markShelf();
   draw();
   const measuredData=measured(state,result.out),data=a=>measuredData[a.id]||{};
-  if (current() && $("outputs"))
-    $("outputs").innerHTML = observation(current().type,data(current()))+Object.entries(data(current()))
+  const part=current(), preview=$("inspector").querySelector(".instrumentCard svg");
+  if(part && preview){
+    const values=data(part);
+    const value=values["Angle (°)"]??Object.values(values)[0]??0;
+    preview.innerHTML=art(part,value,values);
+    $("outputs").innerHTML = observation(part.type,values)+Object.entries(values)
       .map(([k, v]) => `<div class="row hint">${k}<b>${fmt(v)}</b></div>`)
       .join("");
+  }
   readings=observe(state, guided?lesson():null,result);
   $("values").innerHTML =
     Object.entries(readings)
       .slice(0, 3)
-      .map(([k, v]) => `<div>${k.split(" · ").at(-1)}<b>${fmt(v)}</b></div>`)
+      .map(([k, v]) => `<div><span title="${k}">${k.split(" · ").at(-1)}</span><b class="${fmt(v).length>8?"longReading":""}">${fmt(v)}</b></div>`)
       .join("") || "Select an instrument to measure";
+  $("readingTotal").textContent=state.rows.length+" saved";
+  $("signal").classList.toggle("standby",!!warning);
+  $("signalLabel").textContent=warning?"Setup":"Live";
   $("rowCount").hidden=!state.rows.length;$("rowCount").textContent=state.rows.length;
   if (warning && warning.startsWith("Add "))
     $("category").title = "Choose For this experiment to filter equipment";
@@ -611,7 +668,8 @@ function refreshStar(){
 window.addEventListener("labstars",refreshStar);
 function render() {
   refreshStar();
-  $("section").textContent = guided ? lesson().subject+" · "+lesson().section : "Open workbench";
+  const n=practicalIndex.indexOf(index)+1;
+  $("section").innerHTML = guided ? `${n?'<span>EXP '+String(n).padStart(2,"0")+'</span>':""}${lesson().subject} <i>/</i> ${lesson().chapter}` : "Open workbench";
   $("title").textContent = guided ? lesson().title : "Free lab";
   $("free").classList.toggle("active", !guided);
   $("guided").classList.toggle("active",guided&&!exam);
@@ -628,10 +686,20 @@ $("record").onclick = () => {
  checkpoint();
  delete state.comparison;
  state.trials??=state.rows.map(()=>null);
+ const before=guided&&!exam?progress(lesson(),state):null;
  state.trials.push(trial(guided?lesson():null,state,readings));
  state.rows.push({...readings});
  render();
- notify("Reading added to Notebook"+" · "+state.rows.length);
+ if(before&&!before.ready){
+   const after=progress(lesson(),state);
+   if(after.count===before.count){
+     notify("Reading saved · No new trial. "+after.hint);
+     return;
+   }
+   notify("Reading saved · "+after.count+" of "+after.need+" trials"+(after.ready?" · Ready for viva":""));
+   return;
+ }
+ notify("Reading added to Notebook · "+state.rows.length);
 };
 function blank(i){
  const l=lessons[i];
@@ -642,9 +710,7 @@ function blank(i){
  return s;
 }
 function openWork(i,data=blank(i)){
- $("category").selectedIndex=1;$("search").value="";
  restore({index:i,state:data,guided:true});
- $("shelf").scrollTop=0;
 }
 function start(i,starred=false){
  const draft=read("draft-"+i,null);
@@ -659,17 +725,16 @@ let previous;
 const spectator=()=>!!room?.connected&&!room.driver;
 function setLocks(){
  for(const id of ["shelf","tools","bench","space","guide","inspector","record","lightStrip"])$(id).inert=spectator();
- for(const id of ["free","guided","save","saved","choose"])$(id).disabled=!!(exam||assignment||room?.connected);
+ for(const id of ["free","guided","save","saved","choose","favorites"])$(id).disabled=!!(exam||assignment||room?.connected);
  $("classroom").disabled=!!exam;
  $("exam").disabled=!!(assignment||room?.connected);
  document.querySelector('[data-panel="tutor"]').hidden=!!exam;
  const guide=document.querySelector('[data-panel="guide"]');
- guide.textContent=exam?"Paper":"Guide";
+ guide.lastChild.textContent=exam?"Paper":"Guide";
 }
 function leaveSession(){
  $("session").hidden=true;$("session").replaceChildren();
  cleanHistory();setLocks();
- $("category").selectedIndex=0;$("search").value="";
  restore(previous);previous=null;
 }
 const assessment=setupExam({
@@ -680,6 +745,7 @@ const assessment=setupExam({
  review:(i,s)=>{checkpoint();openWork(i,s)}
 });
 $("exam").onclick=()=>assessment.intro(lesson().subject);
+$("favorites").onclick=()=>dashboard(lesson(),start,true);
 $("choose").onclick=()=>dashboard(lesson(),start);
 $("options").onclick=()=>{
  show("Bench settings");

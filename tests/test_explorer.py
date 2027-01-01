@@ -1337,6 +1337,48 @@ def choose_practical(page, index):
     page.click("#example")
 
 
+def test_lab_workspace(browser):
+    page = lab_page(browser)
+    assert page.locator("#items button").count() == 8
+    width = page.locator("#stage").bounding_box()["width"]
+    page.click("#drawer")
+    page.click("#panelToggle")
+    assert page.locator("#stage").bounding_box()["width"] > width + 400
+    page.keyboard.press("/")
+    assert page.evaluate("document.activeElement.id") == "search"
+    page.click("#all")
+    assert page.locator("#items button").count() > 100
+    page.fill("#search", "prism")
+    assert page.is_visible('#items [data-part="prism"]')
+    page.click("#record")
+    page.click("#undo")
+    assert page.input_value("#search") == "prism"
+    page.click("#panelToggle")
+    page.click("#sequence button:last-child")
+    assert "Analyse results" in page.inner_text("#previewStep")
+    page.click("#previewStep button")
+    assert "Take readings" in page.inner_text("#currentStep")
+    page.click("#guideFigure")
+    assert page.is_visible("#content .schematic svg")
+    assert "Connections" in page.inner_text("#content")
+    page.click("#close")
+    page.click("#favorites")
+    assert page.locator(".entry").count() == 9
+    page.click('[data-lesson="11"]')
+    assert page.input_value("#search") == ""
+    assert page.is_visible("#guideFigure .raySample svg")
+    page.click("#record")
+    assert "lens separation" in page.inner_text("#currentStep")
+    page.click("#record")
+    assert "No new trial" in page.inner_text("#notice")
+    assert "1 / 2" in page.inner_text("#trialMeter")
+    assert page.inner_text("#rowCount") == "2"
+    page.click("#guideFigure")
+    assert page.is_visible("#lightControls")
+    assert not page.all_errors
+    page.close()
+
+
 def test_lab_starred_and_resume(browser):
     page = lab_page(browser)
     page.click("#record")

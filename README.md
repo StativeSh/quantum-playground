@@ -38,7 +38,10 @@ For local development run `python -m http.server 3000 --directory site_src` and 
 
 - **Guide mode** offers 118 experiments, activities and projects across physics and chemistry.
   Choose **Experiments** to browse them. Starred practicals open with a working setup on the
-  first visit. Use **Build from scratch** to assemble your own or **Show setup** to see an example.
+  first visit. Use **Start blank** to assemble your own or **Show setup** to see an example.
+  Select a step to preview it or expand a circuit or ray diagram to study the setup.
+  The shelf starts with the equipment for this practical. Choose **View all** for the
+  full inventory and press `/` to search. Collapse either side panel for more bench space.
   Progress depends on the settings you vary and the readings you collect.
 - **Free lab** keeps the current apparatus. Drag equipment, connect two terminals, turn a
   supply on, drag the voltage knob or slide a contact. Select a lead to remove it. Use **3D**

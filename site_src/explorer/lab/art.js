@@ -50,18 +50,6 @@ function remaining(a, value, data) {
       text(-35, -7, "A", 8) +
       text(36, -7, "K", 8)
     );
-  if (t === "shunt")
-    return (
-      wood +
-      box(-37, -11, 74, 20, steel) +
-      box(-35, -8, 11, 23, brass) +
-      box(24, -8, 11, 23, brass) +
-      disc(-30, -8, 7, silver) +
-      disc(30, -8, 7, silver) +
-      screw(-30, -8) +
-      screw(30, -8) +
-      text(0, 2, +v.toFixed(3) + " Ω", 7)
-    );
   if (t === "fuse")
     return (
       leads +

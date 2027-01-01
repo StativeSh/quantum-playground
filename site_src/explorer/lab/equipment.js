@@ -153,7 +153,7 @@ const instructions = {
   bridge:
     "Fit the unknown and known resistors across the supply. Connect G between their junction and J. Slide the jockey here. The null detector has a 2 kΩ protection resistor.",
   jockey: "Drag the metal tip onto the bridge wire and slide it along the scale. Shift-drag the mounted slider for fine adjustment.",
-  shunt: "A low resistance bypass across the galvanometer protects the coil.",
+  shunt: "Turn the shunt box dials or click a digit to change resistance. Shift-click to step back. The box is connected across the galvanometer.",
   multi:
     "Use voltage mode in parallel or current mode in series. Remove supplies for diode, continuity and resistance tests.",
   pot: "Connect L and R to a source. Measure L to J while moving the contact.",

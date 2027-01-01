@@ -58,7 +58,7 @@ lesson(
   "Open the key and note θ. Close it and tune the shunt S until θ halves. Use a large series R.",
   "G = RS/(R − S), k = E/[(R + G)θ]",
   "Why use a high series resistance?",
-  { 1: [20000], 3: [49.875], 4: [1] },
+  { 1: [20000], 3: [30], 4: [1] },
   "half",
 );
 lesson(

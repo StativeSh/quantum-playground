@@ -80,8 +80,12 @@ function scale(a, data) {
       box(42, -11, 8, 30, grip)
     );
   const x = Math.max(-50, Math.min(50, v - 50));
+  const strips=t==="bridge"?box(-88,-43,176,88,"#653b22",6)+box(-88,-45,176,86,brown,6)+
+    path("M-50 24H-76V-27H-51M-31 -27H31M51 -27H76V24H50","url(#copper)",10)+
+    [-76,-58,-25,25,58,76].map(n=>disc(n,-27,4.5,brass)+screw(n,-27)).join("")+
+    text(-41,-25,"X",7,"white")+text(41,-25,"R",7,"white")+text(0,-36,"METRE BRIDGE",6,"white"):"";
   return (
-    wood +
+    (strips || wood) +
     box(-56, -18, 112, 30, brown) +
     box(-54, -16, 108, 17, "#fff0c6", 1) +
     graduations(-50, -16, 100, 100, 20, 100) +

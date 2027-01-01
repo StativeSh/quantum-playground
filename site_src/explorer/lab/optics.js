@@ -192,7 +192,7 @@ function train(state, source, glass, screen, out, line, warn) {
     h = needle ? 0 : cm * source.p[0];
   const reflection = mirror(a),
     sign = reflection ? -1 : 1;
-  const info = { kind: "train", primary: a, source, secondary: extra, inserted: !!b, screen, axis, F, u, h };
+  const info = { kind: "train", rail: state.parts.some(p=>p.type==="bench"), primary: a, source, secondary: extra, inserted: !!b, screen, axis, F, u, h };
   if (glass.length > 2) warn("Use at most two powered optical elements.");
   if (a.rotation % 180 || b?.rotation % 180 || source.rotation || screen?.rotation % 180)
     warn("Keep the optical axis horizontal.");
@@ -290,6 +290,15 @@ function train(state, source, glass, screen, out, line, warn) {
   } else if (screen && !info.infinite) {
     if (Math.abs(screen.y - axis) > 8) warn("Move the screen onto the axis.");
     info.focusError = (screen.x - imageX) / cm;
+    const screenDistance=direction*(screen.x-last.x);
+    if(!virtual && distance>0 && screenDistance>0 && Math.abs(screen.y-axis)<=8 &&
+       !(screen.rotation%180) && !(a.rotation%180) && !(b?.rotation%180) && Math.abs((b?.y??axis)-axis)<=8){
+      // Trace the chief ray through the centre of the first lens and the
+      // marginal rays from its 35-unit aperture to the actual screen plane.
+      const fromCentre=needle ? 0 : bottom.z+bottom.slope*screenDistance;
+      const spread=Math.abs((top.z-bottom.z)+(top.slope-bottom.slope)*screenDistance);
+      info.projection={height:fromCentre,radius:35*spread/(heights[0]-heights[1])};
+    }
     out[screen.id] = virtual
       ? { "Virtual image": 1 }
       : { "Focus error (cm)": info.focusError, "Image height (cm)": imageH / cm };

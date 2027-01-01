@@ -1,3 +1,5 @@
+import {paintScreen} from "./screen.js";
+import {buildTrainer} from "./trainer-3d.js";
 import {finishes} from "./finishes.js";
 import {intensity,wavelengthColor} from "./optics.js";
 // Lab-scale models in bench units. Local +Y points up, +Z towards the user.
@@ -5,7 +7,7 @@ import {intensity,wavelengthColor} from "./optics.js";
 import * as T from "./vendor/three.module.min.js";
 import {gear,currentUnit} from "./equipment.js";
 import {fluidColour} from "./chemistry.js";
-import {brightness,bands,digit,decades} from "./controls.js";
+import {brightness,bands,digit,placesFor,placeLabel,knobX} from "./controls.js";
 import {fmt} from "./ui.js";
 
 const steel="#a6b6c0",ink="#283846",dark="#142331",black="#101820",white="#faf8ef",brass="#e9b357",copper="#cb6941",wood="#bd743c",red="#e04538",teal="#088c88",glass="#a4e0ef";
@@ -40,7 +42,7 @@ export function makeKit(tile){
  function dispose(){
    detail.dispose();common.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
  }
- function build(a,data,pins,focus,pending,lit,optics){
+ function build(a,data,pins,focus,pending,lit,optics,trainer){
    const part=new T.Group(),type=a.type,def=gear[type],icon=def.icon;
    part.userData.id=a.id;
    part.rotation.y=-a.rotation*pi/180;
@@ -82,10 +84,10 @@ export function makeKit(tile){
        ctx.fillStyle="#ffdc95";ctx.fillRect(-b/2,-7.5,b,15);
        ctx.fillStyle=ink;
        ctx.font="bold 4px sans-serif";ctx.textAlign="center";
-       repeat(51,i=>{
-          const x=(i/50-.5)*(b-5);
-          ctx.fillRect(x,-7,.55,i%5?4:7);
-          if(i%10===0)ctx.fillText(i*2,x,5);
+       repeat(101,i=>{
+          const x=(i/100-.5)*b;
+          ctx.fillRect(x,-7,.39,i%5?4:7);
+          if(i%10===0)ctx.fillText(i,Math.min(46,Math.max(-46,x)),5);
        });
      });
    }
@@ -98,7 +100,25 @@ export function makeKit(tile){
    const base=(b=103,d=60,c=wood)=>{
      housing(0,4.5,0,b,8.8,d,c===wood?detail.walnut:c,3);
    };
+   const mounted=optics?.kind==="train" && optics.rail && !a.parked && Math.abs(a.y-optics.axis)<=8 && !(type==="screen"&&optics.returning);
+   function carriage(x){
+     housing(x,14,0,31,6,49,ink,3);
+     for(const side of [-1,1]){
+       horizontal(x,8,side*17,7.1,27,black);
+       screw(x+side*10,17,-17);
+     }
+     box(x,15,27,7,3,15,brass);
+     box(x,16.6,29,1,1,15,red);
+     drum(x,19,0,9,6,steel);
+     horizontal(x+10,19,0,2,13,brass);
+     grip(x+17,19,0,4,5,black).rotation.z=pi/2;
+   }
    const support=(height=60,x=0)=>{
+     if(mounted){
+       carriage(x);
+       drum(x,(height+19)/2,0,3.3,Math.max(2,height-19),steel);
+       return;
+     }
      drum(x,2,0,24,4,black);
      cone(x,6,0,19,24,5,ink);
      drum(x,9,0,12,2,steel);
@@ -118,6 +138,7 @@ export function makeKit(tile){
       }
       drum(0,17,0,3,4,brass);
    };
+   if(trainer)return buildTrainer(trainer,pending,{part,box,housing,flat,drum,grip,oval,screw,display});
    let pinHeight=14;
    if(focus){
      box(0,1,0,125,2,93,teal,.6);
@@ -133,6 +154,14 @@ export function makeKit(tile){
        ctx.fillStyle="#fff9df";ctx.fillRect(-43,-28,86,56);
        ctx.translate(0,21);
        const max=icon==="G"?30:v;
+       if(icon==="G"){
+         const strip=ctx.createLinearGradient(-35,0,35,0);
+         for(const [t,c] of [[0,"#869195"],[.35,"#f9ffff"],[.58,"#c2d0d2"],[1,"#899495"]])strip.addColorStop(t,c);
+         ctx.strokeStyle=strip;ctx.lineWidth=6;
+         ctx.beginPath();ctx.arc(0,0,41,-pi/2-.84,-pi/2+.84);ctx.stroke();
+         ctx.fillStyle=teal;ctx.fillRect(-.7,-47,1.4,10);
+         ctx.font="bold 7px sans-serif";ctx.fillStyle=ink;ctx.fillText("−",-28,-9);ctx.fillText("+",28,-9);
+       }
        ctx.strokeStyle="#a18d65";ctx.lineWidth=.48;
        ctx.beginPath();ctx.arc(0,0,38,-pi/2-.84,-pi/2+.84);ctx.stroke();
        ctx.beginPath();ctx.arc(0,0,45,-pi/2-.84,-pi/2+.84);ctx.stroke();
@@ -241,11 +270,19 @@ export function makeKit(tile){
      }
    }else if(type==="bench"&&optics?.kind==="train"){
      const origin=400-a.x;
-     box(origin,5,0,745,10,29,ink);
-     box(origin,11,0,741,4,26,steel);
+     for(const sign of [-1,1]){
+       horizontal(origin,7,sign*17,4.8,735,steel);
+       for(const side of [-1,1]){
+         const x=origin+side*353;
+         housing(x,6,0,28,11,75,ink);
+         drum(x,3,sign*31,7,6,black);screw(x,12,sign*30);
+       }
+     }
+     box(origin,6,39,740,7,24,ink);
+     box(origin,10,39,736,3,23,steel);
      // A long rail scale needs more pixels per centimetre than a meter dial.
      for(let segment=0;segment<6;segment++){
-       flat(origin-300+segment*120,13.2,0,120,22,ctx=>{
+       flat(origin-300+segment*120,11.7,39,120,22,ctx=>{
           ctx.fillStyle=white;ctx.fillRect(-60,-11,120,22);
           ctx.fillStyle=ink;ctx.font="bold 7px sans-serif";ctx.textAlign="center";
           for(let j=0;j<20;j++){
@@ -255,9 +292,26 @@ export function makeKit(tile){
           }
        });
      }
-     for(const x of [-343,343])drum(origin+x,8,0,4,16,brass);
+     for(const x of [-343,343])drum(origin+x,8,39,4,16,brass);
    }else if(icon==="scale"||icon==="wire"){
-     base(116,def.ports.length?59:28);
+     if(type==="bridge"){
+        base(176,85);
+        for(const sign of [-1,1]){
+          // Independent copper end straps and the centre strip leave two gaps.
+          box(sign*66,10,-25,32,2,12,copper);
+          box(sign*77,10,-5,10,2,50,copper);
+          box(sign*63,10,19,38,2,10,copper);
+          for(const x of [26,60,77]){
+             drum(sign*x,13,-25,4.8,6,brass);
+             screw(sign*x,16,-25);
+          }
+          display(sign*42,9.6,-25,13,8,sign<0?"X":"R",black,white);
+        }
+        box(0,10,-25,63,2,12,copper);
+        display(0,11.2,-25,29,8,"G",copper,black);
+        display(0,9.3,-36,70,7,"METRE BRIDGE",ink,white);
+        for(const x of [-74,74])screw(x,10,33);
+     }else base(116,def.ports.length?59:28);
      ticks(9.2,def.ports.length?-7:0);
      if(icon==="wire"||def.ports.length){
         horizontal(0,15,8,1.3,100,copper);
@@ -282,7 +336,11 @@ export function makeKit(tile){
         tag(drum(pos,37,-4,3.6,2,black),"slide");
         tag(box(pos,20.2,-3,.8,.45,17,red),"slide");
         tag(box(0,10,-7,100,4,16,ink,0),"slide").visible=false;
-        display(0,9.2,-21,55,7,type==="bridge"?"METRE BRIDGE":"POTENTIOMETER",ink,white);
+        if(type!=="bridge")display(0,9.2,-21,55,7,"POTENTIOMETER",ink,white);
+        else{
+          tag(drum(pos,38,-4,3,1,red),"slide");
+          for(const sign of [-1,1])display(sign*28,9.4,30,24,7,sign<0?"L":"R",ink,white);
+        }
      }
    }else if(icon==="bulb"||icon==="led"){
      const b=brightness(a,data);
@@ -313,20 +371,22 @@ export function makeKit(tile){
        halo.scale.set(110,110,1);halo.position.set(0,49,0);halo.raycast=()=>{};
        part.add(halo);
      }
-   }else if(icon==="box"){
+   }else if(icon==="box"||type==="shunt"){
+     const shunt=type==="shunt";
      base(112,65);
      pinHeight=33;
      housing(0,20,0,110,23,62,detail.walnut);
      housing(0,32,0,103,4,58,ink);
      for(const x of [-46,46])screw(x,34,-23);
-     display(0,34.5,-19,66,13,fmt(v)+" Ω");
-     decades.forEach((place,i)=>{
-       const x=(i-2)*20,k="decade-"+place,d=digit(v,place),angle=(d*30-135)*pi/180;
-       tag(drum(x,37,2,9,6,steel),k);
-       tag(grip(x,43,2,8,8,black,18),k);
+     display(0,34.5,-19,77,13,(shunt?"S  ":"R  ")+(+v.toFixed(3))+" Ω",black,shunt?"#ffe8ad":"#7ef5d1");
+     display(0,35,26,62,6,shunt?"SHUNT  ·  Ω":"RESISTANCE  ·  Ω",ink,white);
+     placesFor(type).forEach((place,i)=>{
+       const x=knobX(type,i),k="decade-"+place,d=digit(v,place),angle=(d*30-135)*pi/180;
+       tag(drum(x,37,2,shunt?7.8:9,6,steel),k);
+       tag(grip(x,43,2,shunt?6.9:8,8,black,18),k);
        tag(box(x+6*Math.sin(angle),47.5,2-6*Math.cos(angle),1.2,1,3,white),k).rotation.y=-angle;
        tag(display(x,47.6,2,8,8,d,black,white),k);
-       tag(display(x,34.5,18,15,7,["10k","1k","100","10","1"][i],ink,white),k);
+       tag(display(x,34.5,18,15,7,placeLabel(place),ink,white),k);
      });
    }else if(["resistor","diode","cap","ldr"].includes(icon)){
      base(100,48);
@@ -338,9 +398,9 @@ export function makeKit(tile){
         const r=icon==="cap"?16:9;
         horizontal(0,21,0,r,56,icon==="diode"?ink:icon==="cap"?"#236da4":"#ecc486");
         if(type==="r")bands(v).forEach((color,i)=>horizontal([-19,-10,-1,16][i],21,0,r+.4,4,color));
-        else if(type==="fuse"||type==="shunt"){
+        else if(type==="fuse"){
           for(const x of [-24,24])horizontal(x,21,0,r+.4,10,steel);
-          display(0,30.1,0,34,11,fmt(v)+(type==="fuse"?" A":" Ω"),ink,white);
+          display(0,30.1,0,34,11,fmt(v)+" A",ink,white);
         }
         else horizontal(17,21,0,r+.4,6,white);
      }
@@ -359,13 +419,23 @@ export function makeKit(tile){
       for(const x of [-32,32]){box(x,28,0,16,45,18,steel);repeat(9,i=>drum(x,15+i*4,0,15,3.5,copper))}
       for(const y of [12,51])box(0,y,0,81,10,19,steel);
    }else if(icon==="candle"){
-      drum(0,5,0,21,9,ink);drum(0,30,0,4,45,brass);
+      if(mounted)carriage(0);
+      else drum(0,5,0,21,9,ink);
+      drum(0,35,0,4,35,brass);
       drum(0,53,0,14,8,ink);
       const height=6*v;
       drum(0,55+height/2,0,9,Math.max(6,height-4),"#ffe3ad");
       drum(0,53+height,0,1,9,black);
       oval(0,58+height,0,6,new T.MeshBasicMaterial({color:"#ff9128"}),10,6);
       oval(0,56+height,4,4,new T.MeshBasicMaterial({color:"#ffdf89"}),7,4);
+      const light=new T.PointLight(0xffaf42,5200,145,2);
+      light.position.set(0,58+height,0);part.add(light);
+      const halo=flat(0,58+height,0,79,79,g=>{
+        const grad=g.createRadialGradient(0,0,0,0,0,39);
+        grad.addColorStop(0,"#fff1c8cd");grad.addColorStop(.4,"#ffb22152");grad.addColorStop(1,"#ff6f1200");
+        g.fillStyle=grad;g.fillRect(-40,-40,80,80);
+      });
+      halo.rotation.x=0;halo.material.depthWrite=false;halo.material.blending=T.AdditiveBlending;
    }else if(type==="needle"){
       support(34);drum(0,35,0,7,14,ink);drum(0,47,0,1.5,22,steel);oval(0,58,0,4.6,red);
    }else if(["convex","concave","cm","vm","plane"].includes(icon)){
@@ -428,12 +498,7 @@ export function makeKit(tile){
              ctx.globalAlpha=intensity(i/16,optics.width)**.56;
              ctx.fillRect(i/4,-42,.32,84);
            }
-         }else if(data["Image height (cm)"]!=null){
-           const h=Math.max(-39,Math.min(39,data["Image height (cm)"]*6));
-           ctx.filter="blur("+Math.min(30,Math.abs(data["Focus error (cm)"])*5)+"px)";
-           ctx.fillStyle="#c35a22";ctx.fillRect(-4,0,8,-h*.76);
-           ctx.fillStyle="#f5ac0b";ctx.beginPath();ctx.ellipse(0,-h,4,5,0,0,2*pi);ctx.fill();
-         }
+         }else if(optics?.kind==="train")paintScreen(ctx,optics,75,91);
        });
        face.rotation.set(0,-pi/2,0);face.position.x=-3.35;
        const other=face.clone();other.position.x=3.35;part.add(other);
@@ -641,5 +706,5 @@ export function makeKit(tile){
    part.userData.pinHeight=pinHeight+11;
    return part;
  }
- return {build,dispose};
+ return {build,dispose,trainer:(state,pending)=>build(state.parts[0],{},[],false,pending,[],null,state)};
 }

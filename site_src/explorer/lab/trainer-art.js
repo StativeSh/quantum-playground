@@ -110,7 +110,7 @@ function socket(key, x, y, positive, title, pending, connected) {
     pending,
   );
 }
-function cable(i, from, to, ports, rev, wrong, moving) {
+export function patchCurve(from, to, ports, rev) {
   const order = leadList(rev).findIndex(([a, b]) => (a === from && b === to) || (a === to && b === from));
   const flip = order >= 0 && leadList(rev)[order][0] === to;
   const [x, y] = ports[flip ? to : from],
@@ -120,6 +120,10 @@ function cable(i, from, to, ports, rev, wrong, moving) {
       ? ["603 392 620 283", "776 214 766 531", "413 543 538 539", "-7 290 128 556", "170 389 315 537"]
       : ["174 288 426 279", "865 265 606 469", "500 490 222 562", "-1 336 212 459", "154 480 382 458"])[order] ??
     [x, y + 70, X, Y + 70].join(" ");
+  return { x, y, X, Y, points, order, flip };
+}
+function cable(i, from, to, ports, rev, wrong, moving) {
+  const { x, y, X, Y, points, order, flip } = patchCurve(from, to, ports, rev);
   const d = `M${x} ${y} C${points} ${X} ${Y}`;
   const pos = [0, 1, 3].includes(order),
     base = pos ? "#da3623" : "#20212a";
@@ -135,14 +139,10 @@ function cable(i, from, to, ports, rev, wrong, moving) {
  </g>`,
   );
 }
-export function drawing(state, result, pending, plan) {
-  const { reverse: rev, forwardV, reverseV, sparePlus, spareMinus } = state.trainer;
-  const [source, , amp, , , volt] = state.parts;
-  const high = amp.type === "micro",
-    power = !source.off;
+export function trainerPorts({ reverse: rev, sparePlus, spareMinus }) {
   const dx = rev ? 290 : 0,
     dy = rev ? 102 : 0;
-  const ports = {
+  return {
     "5a": [167, 319, true, "V +"],
     "5b": [274, 319, false, "V −"],
     "2a": [526, 319, true, "I +"],
@@ -152,6 +152,13 @@ export function drawing(state, result, pending, plan) {
     "4a": [rev ? 446 : 354, 378 + dy, true, "Anode A"],
     "4b": [rev ? 354 : 446, 378 + dy, false, "Cathode K"],
   };
+}
+export function drawing(state, result, pending, plan) {
+  const { reverse: rev, forwardV, reverseV, sparePlus, spareMinus } = state.trainer;
+  const [source, , amp, , , volt] = state.parts;
+  const high = amp.type === "micro",
+    power = !source.off;
+  const ports = trainerPorts(state.trainer);
   const leads = state.wires
     .map(([a, b], i) =>
       i < 2 ? "" : cable(i, a, b, ports, rev, plan.wrong.includes(state.wires[i]), result.flow?.[i]),

@@ -52,7 +52,7 @@ export function setTrainer({ read, checkpoint, render, update, reset, notify }) 
  <div class="row"><span class="mono">Patch leads</span><b id="pnCount"></b></div>
  <div id="pnList"></div>
  <div class="pnPair"><button id="pnClear">Unplug all</button><button id="pnWire">Wire setup</button></div>
- <p>Click two sockets to connect them. Click a lead to unplug it. Turn a dial or drag its centre up and down.</p>
+ <p>Drag between sockets or click a pair to connect them. Click a lead to unplug it. Turn a dial or drag its centre up and down.</p>
  <button id="pnLoose" class="wide">Use separate components</button>`;
   const voltage = (value) => {
     const s = read(),
@@ -144,8 +144,7 @@ export function setTrainer({ read, checkpoint, render, update, reset, notify }) 
     }
   }
   const target = (e) => e.target.closest("[data-pn]")?.dataset.pn;
-  function down(e, p) {
-    const key = target(e);
+  function down(e, p, key = target(e), spatial = false) {
     if (!key) return;
     e.preventDefault();
     if (key !== "dialF" && key !== "dialR") {
@@ -165,7 +164,7 @@ export function setTrainer({ read, checkpoint, render, update, reset, notify }) 
       p: [read().parts[0].p[0] * factor],
     };
     drag = { a, factor, turn: startTurn(a, "knob", p.x, p.y), y: p.y, moved: false };
-    bench.setPointerCapture(e.pointerId);
+    if(!spatial)bench.setPointerCapture(e.pointerId);
   }
   function move(e, p) {
     if (!drag) return;
@@ -233,6 +232,11 @@ export function setTrainer({ read, checkpoint, render, update, reset, notify }) 
   }
   return {
     show,
+    push,
+    patch(from, to) {
+      pending = from;
+      push(to);
+    },
     down,
     move,
     up,

@@ -1,3 +1,4 @@
+import {patchRoute} from "./trainer-3d.js";
 import {reflections} from "./finishes.js";
 import {addRoom} from "./room.js";
 import {isButton,startTurn} from "./controls.js";
@@ -42,7 +43,7 @@ export function createSpace(host,tile,api){
  skirt.position.y=-46;scene.add(skirt);
  addRoom(scene);
  let theta=-.16,tilt=.56,scale=1,center=V(0,15,0),opticalAngle=false;
- let priorMode;
+ let priorMode,board,boardKey;
  let changing=true,active=true,animations=[],frame=0,last=-100;
  let drag=null,previousLinks,wood=true;
  const ray=new T.Raycaster(),ground=new T.Plane(V(0,1,0),0);
@@ -89,10 +90,11 @@ export function createSpace(host,tile,api){
    if(animations.length&&!reduced.matches)frame=requestAnimationFrame(paint);
  }
  function reset(){
-   theta=opticalAngle?-.47:-.16;tilt=opticalAngle?.93:.56;center.set(0,15,0);scale=1;aim();
+   theta=board?-.09:opticalAngle?-.47:-.16;tilt=board?.46:opticalAngle?.93:.56;
+   center.set(0,board?56:opticalAngle?40:15,0);scale=1;aim();
  }
  const harness=new Map();
- function lead(u,v,i,flow,moving,ac,points){
+ function lead(u,v,i,flow,moving,ac,points,patch){
    if(!pins.has(u)||!pins.has(v))return;
    const a=pins.get(u),b=pins.get(v),p=a.point,q=b.point;
    // The sleeves lift each end off the board. Long leads sag until the
@@ -101,18 +103,20 @@ export function createSpace(host,tile,api){
    function drape(nodes){
      return new T.CatmullRomCurve3(nodes.map(({x,y},j)=>{
         const t=j/(nodes.length-1);
+        if(patch)return V(x-400,82+patch.arch*Math.sin(Math.PI*t)**.65,y-300);
         const h=p.y*(1-t)+q.y*t+12*Math.sin(Math.PI*t)-Math.min(48,span*.135)*Math.sin(Math.PI*t)**2;
         return V(x-400,Math.max(3.4,h),y-300);
      }));
    }
    let curve=drape(points);
-   const color=a.negative&&b.negative?"#27384a":"#d83129";
-   const wire=new T.Mesh(new T.TubeGeometry(curve,36,3.2,9),new T.MeshStandardMaterial({color,roughness:.42}));
+   const negative=patch?patch.negative:a.negative&&b.negative;
+   const color=patch?.wrong?"#fdb419":negative?"#202734":"#da3327";
+   const wire=new T.Mesh(new T.TubeGeometry(curve,patch?80:36,patch?4.2:3.2,9),new T.MeshStandardMaterial({color,roughness:.42}));
    wire.userData.wire=i;wire.castShadow=true;links.add(wire);
    const sleeves=[p,q].map(end=>{
      const profile=[[4,0],[5.3,2],[5.3,7],[4.6,8],[5,9],[4.6,10],[4.9,11],[4.4,12],[3.45,16]];
      const sleeve=new T.Mesh(new T.LatheGeometry(profile.map(pair=>new T.Vector2(...pair)),16),
-       new T.MeshStandardMaterial({color:a.negative&&b.negative?"#172332":"#af281d",roughness:.37}));
+       new T.MeshStandardMaterial({color:negative?"#172332":"#af281d",roughness:.37}));
      sleeve.castShadow=true;sleeve.userData.wire=i;sleeve.position.copy(end);
      links.add(sleeve);return sleeve;
    });
@@ -126,7 +130,7 @@ export function createSpace(host,tile,api){
    harness.set(i,nodes=>{
      curve=drape(nodes);
      // Keep GPU buffers and the picking mesh stable while the wire flexes.
-     const next=new T.TubeGeometry(curve,36,3.2,9);
+     const next=new T.TubeGeometry(curve,patch?80:36,patch?4.2:3.2,9);
      for(const name of ["position","normal"]){
         const target=wire.geometry.getAttribute(name);
         target.array.set(next.getAttribute(name).array);
@@ -138,7 +142,7 @@ export function createSpace(host,tile,api){
    });
    if(!moving||Math.abs(flow)<1e-7||reduced.matches)return;
    const count=Math.max(2,Math.round(curve.getLength()/39));
-   const dots=new T.InstancedMesh(new T.SphereGeometry(3.9,7,6),new T.MeshBasicMaterial({color:"#fff4b7"}),count);
+   const dots=new T.InstancedMesh(new T.SphereGeometry(patch?5:3.9,7,6),new T.MeshBasicMaterial({color:"#fff4b7"}),count);
    dots.frustumCulled=false;dots.userData.wire=i;links.add(dots);
    const matrix=new T.Matrix4();
    animations.push(time=>{
@@ -182,20 +186,73 @@ export function createSpace(host,tile,api){
    }
  }
  let linkAnimations=[];
- function refresh(state,result,selected,pending,lit,newScale,current,routes){
+ function clearBoard(){
+   if(board)release(board.part);
+   board=null;boardKey=null;previousLinks=null;
+   for(const child of [...links.children])release(child);
+   for(const p of pins.values())p.el.remove();
+   pins.clear();harness.clear();animations=[];linkAnimations=[];
+ }
+ function trainerView(state,result,pending,current,plan){
+   const key=JSON.stringify([state.trainer.reverse,state.trainer.sparePlus,state.trainer.spareMinus,
+      state.parts[0].off,state.parts[2].type,state.parts[5].p[0],state.wires,pending]);
+   if(boardKey!==key){
+     clearBoard();
+     for(const {label,group} of models.values()){label.remove();release(group)}
+     models.clear();
+     boardKey=key;board=kit.trainer(state,pending);
+     scene.add(board.part);
+     for(const {id,label,point} of board.targets){
+       const socket=!!board.ports[id];
+       const el=action(labels,"",()=>api.trainer.push(id),"trainerPort");
+       el.title=label;el.setAttribute("aria-label",label);
+       if(socket)el.dataset.port=id;
+       else {
+         el.dataset.pn=id;
+       }
+       if(id.startsWith("dial")){
+         el.onkeydown=e=>{api.trainer.keydown(e);el.focus()};
+         el.onpointerdown=e=>{
+           e.preventDefault();
+           // A projected button may be removed during the first update.
+           // Keep pointer capture on the canvas for the full dial gesture.
+           cast(e);startControl(e,id);
+         };
+       }
+       pins.set(id,{el,point});
+     }
+     renderer.shadowMap.needsUpdate=true;
+   }
+   board.turn(state.trainer);
+   const flowing=current&&!result.warnings.some(w=>w.includes("Short circuit"));
+   const status=JSON.stringify([flowing,result.flow.map(v=>Math.abs(v)<1e-7?0:Math.sign(v))]);
+   if(previousLinks!==status){
+     for(const child of [...links.children])release(child);
+     harness.clear();animations=[];
+     state.wires.forEach(([u,v],i)=>{
+        if(i<2)return;
+        const patch=patchRoute(u,v,board,state.trainer.reverse);
+        patch.wrong=plan.wrong.includes(state.wires[i]);
+        lead(u,v,i,result.flow[i]||0,flowing,false,patch.route,patch);
+     });
+     previousLinks=status;
+   }
+   placeLabels();invalidate();
+ }
+ function refresh(state,result,selected,pending,lit,newScale,current,routes,plan){
    const o=result.optics;
    opticalAngle=["train","diffraction","liquid"].includes(o?.kind);
-   if(priorMode!==opticalAngle){
-     theta=opticalAngle?-.47:-.16;tilt=opticalAngle?.93:.56;
-     center.set(0,15,0);
-     priorMode=opticalAngle;aim();
-   }
+   const mode=state.trainer?"trainer":opticalAngle?"optics":"bench";
+   if(board&&!state.trainer)clearBoard();
+   if(state.trainer)trainerView(state,result,pending,current,plan);
+   if(priorMode!==mode){priorMode=mode;reset();scale=newScale;aim()}
    const showWood=host.parentElement.classList.contains("wood");
    if(wood!==showWood){
       surface.material.map=showWood?tex:null;
       surface.material.color.set(showWood?"#eeeeee":"#dae7ed");
       surface.material.needsUpdate=true;wood=showWood;
    }
+   if(state.trainer)return;
    const face=measured(state,result.out);
    const existing=new Set(state.parts.map(a=>a.id));
    for(const [id,model] of models)if(!existing.has(id)){
@@ -206,20 +263,23 @@ export function createSpace(host,tile,api){
       const data=face[a.id]||{};
       const ports=api.pins(a),keys=ports.map(p=>p.id);
       const parked=o?.secondary===a&&a.parked||a.type==="screen"&&o?.returning;
-      const extra=o?.primary===a?o.polygon:a.type==="screen"?[o?.color,o?.width,a.x<o?.primary?.x]:a.type==="bench"?[o?.kind,a.x]:null;
-      const stamp=JSON.stringify([a.type,a.p,a.off,a.positiveLeft,a.rotation,["A","V","G"].includes(gear[a.type].icon)?null:data,extra,parked,a.id===selected,keys.includes(pending),keys.filter(p=>lit.includes(p))]);
+      const extra=o?.primary===a?o.polygon:a.type==="screen"?[o?.color,o?.width,a.x<o?.primary?.x,o?.projection,a.y]:a.type==="bench"?[o?.kind,a.x]:null;
+      const stamp=JSON.stringify([a.type,a.p,a.off,a.positiveLeft,a.rotation,o?.rail,Math.abs(a.y-o?.axis)<=8,["A","V","G"].includes(gear[a.type].icon)?null:data,extra,parked,a.id===selected,keys.includes(pending),keys.filter(p=>lit.includes(p))]);
       let model=models.get(a.id);
       if(model?.stamp!==stamp){
          if(model){model.label.remove();release(model.group)}
          const group=kit.build(a,data,api.pins({...a,rotation:0}),a.id===selected,pending,lit,o);
+         group.userData.mounted=o?.rail&&[o.source,o.primary,o.secondary,o.screen].includes(a)&&Math.abs(a.y-o.axis)<=8;
          scene.add(group);
          const label=action(labels,nameOf(a.type)+(parked?" · out":""),()=>api.select(a.id),"spaceName");
          group.userData.parked=parked;
          if(a.id===selected)label.classList.add("active");
          label.dataset.focus=a.id;
-         model={group,label,stamp};models.set(a.id,model);
+         model={group,label,stamp,type:a.type};models.set(a.id,model);
       }
-      model.group.position.set(a.x-400,0,(parked?Math.min(505,a.y+215):a.y)-300);
+      const track=a.type==="bench"&&o?.kind==="train";
+      model.group.userData.track=track;
+      model.group.position.set(a.x-400,0,(track?o.axis:parked?Math.min(505,a.y+215):a.y)-300);
       for(const pin of ports){
         fresh.add(pin.id);
         const el=pins.get(pin.id)?.el||action(labels,pin.name,()=>api.connect(pin.id),"spacePin");
@@ -256,7 +316,10 @@ export function createSpace(host,tile,api){
  }
  function hit(){
     const targets=[...models.values()].map(item=>item.group);
+    if(board)targets.push(board.part);
     for(const {object,point} of ray.intersectObjects([...targets,links],true)){
+      if(object.userData.pn)return {pn:object.userData.pn};
+      if(board&&object.userData.wire==null)continue;
       if(object.userData.wire!=null||object.userData.pin)return {...object.userData,height:point.y};
       const control=object.userData.control;
       let obj=object;
@@ -268,13 +331,24 @@ export function createSpace(host,tile,api){
  function atHeight(y){
    return ray.ray.intersectPlane(new T.Plane(V(0,1,0),-y),V());
  }
+ function startControl(e,key){
+    if(board.ports[key])return api.beginPatch(e,key);
+    if(!key.startsWith("dial"))return api.trainer.push(key);
+    const p=atHeight(91);
+    if(!p)return;
+    drag={panel:true};
+    canvas.setPointerCapture(e.pointerId);
+    api.trainer.down(e,{x:p.x+400,y:p.z+300},key,true);
+ }
  canvas.oncontextmenu=e=>e.preventDefault();
  canvas.onpointerdown=e=>{
     if(drag)return;
     const point=cast(e);
     if(!point)return;
     const hitTarget=hit(),target=e.button||e.shiftKey&&!hitTarget.control?{}:hitTarget;
-    if(target.pin)return api.connect(target.pin);
+    if(target.pn)return startControl(e,target.pn);
+    if(target.pin)return api.beginPatch(e,target.pin);
+    if(board&&target.wire!=null)return api.trainer.push("patch-"+target.wire);
     if(target.wire!=null){
        drag={...target,x:e.clientX,y:e.clientY,point:atHeight(target.height)};
        canvas.setPointerCapture(e.pointerId);
@@ -282,7 +356,8 @@ export function createSpace(host,tile,api){
     }
     if(target.id!=null)api.select(target.id);
     const start=api.selected();
-    if(models.get(target.id)?.group.userData.parked)return;
+    const item=models.get(target.id)?.group.userData;
+    if(item?.parked||item?.track)return;
     const origin=target.control?atHeight(target.height):null;
     const turn=origin&&startTurn(start,target.control,origin.x+400,origin.z+300,true);
     if(isButton(target.control)&&!turn)return api.operate(start,target.control,e.shiftKey);
@@ -293,6 +368,11 @@ export function createSpace(host,tile,api){
    if(!drag)return;
    const point=cast(e);
    if(!point)return;
+   if(drag.panel){
+      const p=atHeight(91);
+      if(p)api.trainer.move(e,{x:p.x+400,y:p.z+300});
+      return;
+   }
    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
    if(!drag.moved&&Math.hypot(dx,dy)<(drag.control?1:3))return;
    if(drag.wire!=null){
@@ -322,6 +402,7 @@ export function createSpace(host,tile,api){
      }else{
        a.x=clamp(Math.round(drag.start.x+point.x-drag.point.x),65,735);
        a.y=clamp(Math.round(drag.start.y+point.z-drag.point.z),64,535);
+       if(!e.altKey && api.align() && models.get(a.id)?.group.userData.mounted)a.y=drag.start.y;
        if(!e.altKey)api.snap(a);
      }
      api.update();
@@ -330,13 +411,14 @@ export function createSpace(host,tile,api){
  };
  canvas.onpointerup=canvas.onpointercancel=e=>{
    if(!drag)return;
+   if(drag.panel){drag=null;api.trainer.up();return}
    if(drag.wire!=null){
       api.drop();
       if(!drag.moved&&e.type==="pointerup")api.disconnect(drag.wire);
       drag=null;return;
    }
    if(drag.turn?.place&&!drag.moved&&e.type==="pointerup")api.operate(api.selected(),drag.control,drag.reverse);
-   if(!drag.moved&&drag.id==null)api.select(null);
+   if(!board&&!drag.moved&&drag.id==null)api.select(null);
    if(drag.id!=null)api.render();
    drag=null;
  };
@@ -351,7 +433,7 @@ export function createSpace(host,tile,api){
  resize();
  return {refresh,reset,redraw:invalidate,zoom(v){scale=v;aim()},
    needle(id,angle){
-     const arm=models.get(id)?.group.userData.needle;
+     const arm=board?.needles.get(id)??models.get(id)?.group.userData.needle;
      if(arm&&arm.rotation.y!==-angle*Math.PI/180){arm.rotation.y=-angle*Math.PI/180;invalidate()}
    },
    bend(index,nodes){
@@ -363,6 +445,12 @@ export function createSpace(host,tile,api){
      if(!model)return;
      center.copy(model.group.position);center.y=22;
      theta=model.group.rotation.y-.14;tilt=.46;
+     if(opticalAngle && !model.group.userData.track){
+       // Look into an upright screen, or across the rims of a lens carriage.
+       center.y=58;
+       theta=model.type==="screen"?-1.22:-.75;
+       tilt=1.18;
+     }
      api.scale(2.5);aim();
    },
    dispose(){

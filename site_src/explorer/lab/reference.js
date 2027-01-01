@@ -1,3 +1,5 @@
+import { theory } from "./equations.js";
+import { typeset } from "./math.js";
 import { $, show, content } from "./ui.js";
 import { diagram } from "./ray-diagram.js";
 
@@ -105,6 +107,7 @@ export function reference(container, l, result, trainer) {
               ? "Forward bias shown. Reverse the diode leads and switch to µA for reverse bias. "
               : "") + "K — Plug key · A — Ammeter · V — Voltmeter · Rh — Rheostat";
     content.innerHTML = `<h2>${l.title}</h2><div class="schematic">${figure}</div><p>${key}</p><div class="formula">${l.theory}</div>`;
+    typeset(content.querySelector(".formula"),theory(l),l.theory);
     const wires = $("wiring").cloneNode(true);
     wires.removeAttribute("id");
     content.insertAdjacentHTML("beforeend", "<h3>Connections</h3>");

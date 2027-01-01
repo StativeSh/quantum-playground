@@ -1,3 +1,5 @@
+import { theory } from "./equations.js";
+import { typeset } from "./math.js";
 import { $, fmt, show, content, modal, action, write } from "./ui.js";
 import { nameOf, gear } from "./equipment.js";
 import { cm, railParts } from "./optics.js";
@@ -245,8 +247,13 @@ export function setupLightTools(api) {
     show(menu.textContent, "lightDetail");
     content.innerHTML = `<div class="lightLayout"><section>
     <div id="opticalGraph"></div><div id="lightMetrics"></div>
-    <p id="lightMessage" role="status"></p><p id="lightHelp"></p>
+    <p id="lightMessage" role="status"></p><p id="lightHelp"></p><div id="lightFormula" class="formula" hidden></div>
     </section><aside><div id="lightControls"></div><div id="lightActions"></div></aside></div>`;
+    const {lesson}=api.read();
+    if(lesson&&!api.read().exam){
+      $("lightFormula").hidden=false;
+      typeset($("lightFormula"),theory(lesson),lesson.theory);
+    }
     const controls = $("lightControls");
     function slider(label, id, min, max, step, value, set) {
       const field = document.createElement("label");

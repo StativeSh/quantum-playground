@@ -1,3 +1,5 @@
+import {mathParts} from "./math.js";
+import {theory,results} from "./equations.js";
 import {fmt,download} from "./ui.js";
 import {defs} from "./faces.js";
 import {plotObservations,short} from "./analysis.js";
@@ -45,7 +47,7 @@ async function imageOf(svg){
   const image=new Image();image.src=url;await image.decode();return image;
  }finally{URL.revokeObjectURL(url)}
 }
-export async function makeReport({title,subject,student,intro,sections,diagram,sets,notes}){
+export async function makeReport({title,subject,student,intro,lesson,sections,diagram,sets,notes}){
  await document.fonts.ready;
  const img=await imageOf(diagram);
  const paper=document.createElement("canvas");
@@ -94,6 +96,55 @@ export async function makeReport({title,subject,student,intro,sections,diagram,s
    }
    y+=4;
  }
+ // Compose TeX with the same glyphs and baselines as the notebook. Use the
+ // original text if an equation cannot be decoded on this device.
+ async function richParagraph(str,fallback=str){
+   const parts=await mathParts(str).catch(()=>[]);
+   if(!parts.some(p=>p.src))return paragraph(fallback);
+   const size=11.5;
+   let row=[],length=0,above=11,below=4;
+   function flush(center=false){
+     room(above+below+5);
+     const baseline=y+above-9;
+     let x=left+(center?(width-length)/2:0);
+     font(10.8);
+     for(const piece of row){
+        if(piece.image)ctx.drawImage(piece.image,x,baseline-piece.top,piece.w,piece.h);
+        else text(x,baseline,piece.word);
+        x+=piece.w;
+     }
+     y+=above+below+4;
+     row=[];length=0;above=11;below=4;
+   }
+   function add(piece){
+      if(row.length&&length+piece.w>width)flush();
+      if(!row.length&&piece.word===" ")return;
+      row.push(piece);length+=piece.w;
+   }
+   font(10.8);
+   for(const part of parts){
+      if(part.src){
+         const image=new Image();image.src=part.src;
+         if(await image.decode().then(()=>true,()=>false)){
+            if(part.display&&row.length)flush();
+            const scale=Math.min(part.display?14:size,width/part.width,140/part.height);
+            const w=part.width*scale,h=part.height*scale,top=h-part.drop*scale;
+            add({image,w,h,top});
+            above=Math.max(above,top);below=Math.max(below,h-top);
+            if(part.display)flush(true);
+            continue;
+         }
+      }
+      for(const word of part.text.split(/(\n|[^\S\n]+)/).filter(Boolean)){
+         if(word==="\n"){flush();continue}
+         const w=ctx.measureText(word).width;
+         if(w<=width)add({word,w});
+         else for(const c of word)add({word:c,w:ctx.measureText(c).width});
+      }
+   }
+   if(row.length)flush();
+   y+=4;
+ }
  function heading(str,after=22){
    room(32+after);y+=9;font(12,true);text(left,y,str,teal);y+=20;
  }
@@ -120,7 +171,11 @@ export async function makeReport({title,subject,student,intro,sections,diagram,s
  }
  page();font(21,true);text(left,y,title);y+=20;
  if(student){font(11,true);text(left,y,student,muted);y+=20}
- for(const [label,v] of intro){heading(label);paragraph(v)}
+ for(const [label,v] of intro){
+   heading(label);
+   if(lesson&&label==="Theory")await richParagraph(theory(lesson),v);
+   else paragraph(v);
+ }
  if(img){
    heading("Apparatus arrangement",221);
    ctx.fillStyle="#f6f8fa";ctx.fillRect(left,y-5,width,220);
@@ -141,10 +196,10 @@ export async function makeReport({title,subject,student,intro,sections,diagram,s
      ctx.drawImage(chart,left,y,width,201);
      y+=218;
    }
-   if(detail)paragraph(detail);
+   if(detail)await richParagraph(results(detail),detail);
  }
- for(const [label,v] of sections){heading(label);paragraph(v)}
- if(notes){heading("My conclusion");paragraph(notes)}
+ for(const [label,v] of sections){heading(label);await richParagraph(results(v),v)}
+ if(notes){heading("Calculations and conclusion");await richParagraph(notes)}
  finish();
  download(pdf(pages),"science-practical.pdf");
 }

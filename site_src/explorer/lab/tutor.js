@@ -1,3 +1,5 @@
+import { tutorMath } from "./equations.js";
+import { typeset } from "./math.js";
 import { $,action,fmt } from "./ui.js";
 import {nameOf, gear} from "./equipment.js";
 import {lessons} from "./lessons.js";
@@ -159,7 +161,10 @@ export function createTutor(context){
  $("clearChat").onclick=clear;
  const post=(text,role)=>{
    const message=document.createElement("p");
-   message.textContent=text;message.className=role;history.append(message);
+   message.className=role;history.append(message);
+   const ctx=context();
+   const source=role==="reply"?tutorMath(text,ctx?.l||guess(ctx?.state||{parts:[]})):text;
+   typeset(message,source,text).then(()=>{history.scrollTop=history.scrollHeight});
    while(history.children.length>12)history.firstElementChild.remove();
    history.scrollTop=history.scrollHeight;
    return message;
@@ -179,7 +184,7 @@ export function createTutor(context){
    try{
      model=await LanguageModel.create({initialPrompts:[{role:"system",content:"You are a physics teacher. Answer in at most 65 words. Only explain the supplied virtual physics bench result. Do not invent readings or change calculated values. Ask one useful follow-up question. Decline unrelated topics."}]});
      const message=await model.prompt(JSON.stringify({topic:ctx.l?.title||"Physics",formula:ctx.l?.theory,question,verified:answer}));
-     if(response.isConnected)response.textContent="Browser AI · "+message;
+     if(response.isConnected)typeset(response,"Browser AI · "+message);
    }catch{response.remove()}
    finally{model?.destroy();history.scrollTop=history.scrollHeight}
  }
@@ -196,7 +201,7 @@ export function createTutor(context){
  input.onkeydown=e=>{
     if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();ask(input.value)}
  };
- for(const [title,intent] of [["Check setup","setup"],["Next step","next"],["Predict a change","trend"],["Plot graph","graph"],["Quiz me","viva"]])action($("suggestions"),title,()=>ask(title,intent));
+ for(const [title,intent] of [["Check setup","setup"],["Next step","next"],["Predict a change","trend"],["Plot graph","graph"],["Formula","theory"],["Quiz me","viva"]])action($("suggestions"),title,()=>ask(title,intent));
  return ()=>{
    const ctx=context();
    const key=ctx?.l?.id??-1;

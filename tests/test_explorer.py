@@ -1680,6 +1680,46 @@ def test_lab_trainer_geometry_and_screen(browser):
     page.close()
 
 
+def test_lab_latex(browser):
+    page = lab_page(browser)
+    choose_practical(page, 3)
+    page.wait_for_selector("#guide .displayTex")
+    rendered = page.evaluate(r"""async () => {
+        const {lessons} = await import("./lessons.js");
+        const {theory} = await import("./equations.js");
+        const {mathParts} = await import("./math.js");
+        const broken = [];
+        let count = 0;
+        for (const lesson of lessons) {
+            const parts = await mathParts(theory(lesson));
+            if (parts.some(p => !p.src && p.text.includes("$"))) broken.push(lesson.id);
+            count += parts.filter(p => p.src).length;
+        }
+        return {broken, count};
+    }""")
+    assert not rendered["broken"]
+    assert rendered["count"] > 100
+    page.click("#record")
+    page.click("#book")
+    page.wait_for_selector("#intro .displayTex")
+    notes = r"Use $R=\frac{V}{I}$ and $$E=mc^2$$ <b>plain</b> $\unsupported{a}$"
+    page.fill("#notes", notes)
+    page.wait_for_selector("#mathPreview .displayTex")
+    page.wait_for_function("""() => {
+        const images = [...document.querySelectorAll("#mathPreview img.labTex")];
+        return images.length === 2 && images.every(img => img.naturalWidth > 0);
+    }""")
+    assert r"<b>plain</b> $\unsupported{a}$" in page.locator("#noteMath").text_content()
+    page.click("#close")
+    page.click("#book")
+    assert page.input_value("#notes") == notes
+    with page.expect_download() as pdf:
+        page.click("#pdf")
+    assert pdf.value.path().read_bytes().startswith(b"%PDF")
+    assert not page.all_errors
+    page.close()
+
+
 def test_lab_direct_controls_and_light(browser):
     page = lab_page(browser)
     controls = page.locator("#bench")

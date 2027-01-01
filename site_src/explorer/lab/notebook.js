@@ -1,3 +1,5 @@
+import { theory, results } from "./equations.js";
+import { typeset } from "./math.js";
 import {measureTable} from "../core.js";
 import {$,show,content,action,modal,download,notify,fmt} from "./ui.js";
 import {nameOf} from "./equipment.js";
@@ -38,11 +40,19 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
  <details id="compare" ${exam?"hidden":""}><summary>Calculate percentage error</summary>
  <div class="row"><label>Measured value<input type="number" step="any" id="measured"></label><label>Accepted value<input type="number" step="any" id="reference"></label></div>
  <p id="error"></p></details>
- <label>Calculations and conclusion<textarea id="notes" maxlength="5000"></textarea></label>
+ <label id="notesField">Calculations and conclusion<textarea id="notes" aria-describedby="mathHelp" maxlength="5000"></textarea></label>
+ <small id="mathHelp">Use $...$ for inline LaTeX or $$...$$ for a separate equation. Example <code>$R = \\frac{V}{I}$</code></small>
+ <div id="mathPreview" hidden><strong>Calculations and conclusion</strong><div id="noteMath"></div></div>
  <label ${exam?"hidden":""}>Name on PDF (optional)<input id="student" maxlength="80"></label>
  <div id="reportActions"></div>`;
  for(const [name,v] of intro.slice(1)){
-   const p=document.createElement("p");const label=document.createElement("strong");label.textContent=name;p.append(label,v);$("intro").append(p);
+   const p=document.createElement("p");const label=document.createElement("strong");label.textContent=name;p.append(label);
+   if(name==="Theory"){
+      const math=document.createElement("span");
+      math.className="theoryMath";p.append(math);
+      typeset(math,theory(l),v);
+   }else p.append(v);
+   $("intro").append(p);
  }
  const diagram=$("bench").cloneNode(true);
  diagram.querySelector("#benchScene")?.removeAttribute("id");
@@ -54,7 +64,19 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
  for(const el of diagram.querySelectorAll("[stroke-dasharray='5 3']"))el.setAttribute("fill","transparent");
  $("diagram").append(diagram);
  $("notes").value=state.notes;
- $("notes").oninput=e=>{state.notes=e.target.value;change()};
+ const notes=$("notes"),preview=$("mathPreview"),noteMath=$("noteMath");
+ function previewNotes(){
+   preview.hidden=!state.notes.trim();
+   typeset(noteMath,state.notes);
+ }
+ previewNotes();
+ let previewTimer;
+ notes.oninput=()=>{
+   state.notes=notes.value;
+   clearTimeout(previewTimer);
+   previewTimer=setTimeout(previewNotes,150);
+   change();
+ };
  if(exam)action($("chart"),"Use this graph in my record",e=>{
    const x=$("x").value,y=$("y").value;
    if(x===y||new Set(rows.filter(r=>Number.isFinite(r[x])&&Number.isFinite(r[y])).map(r=>r[x])).size<2){
@@ -86,10 +108,12 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
    const g=$("series").value;
    const {analysis,values}=setInfo(g,sets.indexOf(g));
    if(!analysis)return;
-   $("fitText").textContent=analysis.details.join(" · ");
+   const summary=analysis.details.join(" · ");
+   typeset($("fitText"),results(summary),summary);
    $("measured").value=Number.isFinite(values[0])?fmt(values[0]):"";
    $("reference").value=Number.isFinite(values[1])?fmt(values[1]):"";
-   $("error").textContent=compare(...values)||referenceText;
+   const error=compare(...values)||referenceText;
+   typeset($("error"),results(error),error);
    plotObservations(content.querySelector("canvas"),analysis,$("x").value,$("y").value);
  }
  function table(){
@@ -145,7 +169,8 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
  }
  $("measured").oninput=$("reference").oninput=()=>{
     const values=[$("measured").valueAsNumber,$("reference").valueAsNumber];
-    $("error").textContent=compare(...values)||referenceText;
+    const error=compare(...values)||referenceText;
+   typeset($("error"),results(error),error);
     state.comparison??={};
     state.comparison[$("series").value]=values.map(v=>Number.isFinite(v)?v:null);change();
  };
@@ -164,16 +189,20 @@ export function notebook({state,l,exam,change,checkpoint,redraw,assignment,submi
           ["Precautions and sources of error",caution(l)],
           ["Viva",question+"\n"+answer]);
       }
-      await makeReport({title,subject,student:$("student").value,intro,diagram,sets:data,sections,notes:state.notes});
+      await makeReport({title,subject,student:$("student").value,intro,lesson:l,diagram,sets:data,sections,notes:state.notes});
     }catch(e){console.error(e);notify("PDF export failed. Use Print report.")}
     finally{pdf.disabled=false}
   },"primary");
   pdf.id="pdf";pdf.disabled=!rows.length;
   const exportButton=action(actions,"Export CSV",()=>csv(state));
   exportButton.id="csv";exportButton.disabled=!rows.length;
-  action(actions,"Print report",()=>{
+  action(actions,"Print report",async()=>{
     $("diagram").open=true;
-    $("notes").style.height=$("notes").scrollHeight+10+"px";window.print();
+    clearTimeout(previewTimer);
+    preview.hidden=!state.notes.trim();
+    await typeset(noteMath,state.notes);
+    await Promise.all([...content.querySelectorAll("img.labTex")].map(img=>img.decode().catch(()=>{})));
+    window.print();
   }).id="print";
   if(assignment)action(actions,"Export assignment",submit,"primary");
  }

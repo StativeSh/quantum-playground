@@ -1818,3 +1818,99 @@ dialog.library[open] {
   box-shadow: 0 3px 10px #3a2e2266;
   z-index: 1;
 }
+
+/* TeX equations use the same scalable artwork on the bench and in the PDF. */
+.mathTranscript {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.mathLayout,
+.theoryMath {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+.labTex {
+  display: inline-block;
+  height: auto;
+  max-width: 100%;
+  font-size: 1.09em;
+}
+.displayTex {
+  display: block;
+  font-size: 1.23em;
+  margin: 10px auto;
+  break-inside: avoid;
+}
+.displayTex:first-child {
+  margin-top: 2px;
+}
+.displayTex:last-child {
+  margin-bottom: 2px;
+}
+.theoryMath .displayTex {
+  margin-left: 0;
+}
+#intro p:has(.theoryMath) {
+  padding: 10px 0;
+  align-items: center;
+}
+#mathHelp {
+  display: block;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--muted);
+  font-size: 12px;
+  margin: 4px 0 14px;
+}
+#mathHelp code {
+  color: var(--accent);
+  font-family: var(--font-mono);
+}
+#mathPreview {
+  background: var(--surface);
+  padding: 14px 16px;
+  border-left: 3px solid var(--accent);
+  margin-bottom: 12px;
+}
+#mathPreview strong {
+  font-size: 13px;
+  color: var(--muted);
+}
+#noteMath {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+}
+#guide .formula:has(.displayTex) {
+  line-height: 1.6;
+  padding: 15px 12px;
+}
+#lightFormula[hidden],
+#mathPreview[hidden] {
+  display: none;
+}
+@media screen and (prefers-color-scheme: dark) {
+  .labTex {
+    filter: invert(1) brightness(1.14);
+  }
+}
+@media print {
+  #notesField,
+  #mathHelp {
+    display: none !important;
+  }
+  #mathPreview {
+    background: white;
+    color: #202723;
+    padding: 0;
+    border: 0;
+  }
+}

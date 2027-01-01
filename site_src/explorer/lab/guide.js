@@ -1,3 +1,5 @@
+import { theory } from "./equations.js";
+import { typeset } from "./math.js";
 import {leadList} from "./trainer-art.js";
 import {reference} from "./reference.js";
 import { $,action,read,write,content,show,modal,panel,notify } from "./ui.js";
@@ -139,6 +141,7 @@ export function guide({l,state,result,plan,warning,add,reset,refine,example,reco
  <details><summary>Assembly reference</summary><p>${apparatus}</p><div id="wiring"></div></details>
  <details><summary>Precautions & sources of error</summary><p>${caution(l)}</p></details>
  <a class="hint" href="https://cbseacademic.nic.in/web_material/CurriculumMain27/SecPart2/${l.subject.split(" ")[0]}_SecP2_2026-27.pdf" target="_blank" rel="noopener">CBSE · 2026–27 ↗</a>`;
+ typeset(el.querySelector(".formula"),theory(l),l.theory);
  reference($("figureSlot"),l,result,state.trainer);
  function preview(n){
    const peekOnly=n!==step;

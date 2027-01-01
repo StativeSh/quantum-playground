@@ -1,4 +1,4 @@
-import { gear } from "./equipment.js";
+import { gear,isAmmeter } from "./equipment.js";
 import { nodes } from "./circuit.js";
 
 const passive=new Set(["r","wire","box","rheo","switch","key","tap","fuse","bulb","coil","shunt","em","ldr","cap","bell"]);
@@ -29,22 +29,31 @@ function arrangements(used){
 // Translate reference terminals to actual parts, even when added out of order.
 // Score only electrical nodes, so any equivalent routing through a junction works.
 export function connections(state,l,pending){
+ if(l.kind==="multi"){
+   const mode=state.parts.find(p=>p.type==="multi")?.p[0]??0;
+   const isolated=[3,4,5].includes(mode);
+   const source=[1,2].includes(mode)?"ac":state.parts.find(a=>["dc","cell","battery"].includes(a.type))?.type||"dc";
+   const kit=isolated?["r","multi"]:[source,"r","multi"];
+   const nets=isolated?"0a1a 0b1b":[2,6].includes(mode)?"0a2a 2b1a 1b0b":l.nets;
+   return connections(state,{kit,nets,kind:"probes"},pending);
+ }
  const pool=[...state.parts], used=[], missing=[];
  for(const type of l.kit){
-   const i=pool.findIndex(a=>a.type===type||alternatives[l.kind]?.[type]===a.type);
+   const i=pool.findIndex(a=>a.type===type||(type==="amp"&&isAmmeter(a.type))||alternatives[l.kind]?.[type]===a.type);
    if(i<0)missing.push(type);
    else used.push(pool.splice(i,1)[0]);
  }
  const base={used,missing,wrong:[],needed:[],pairs:[],pins:[]};
- if(missing.length || !l.nets || l.kind==="multi")return base;
+ if(missing.length || !l.nets)return base;
  const actual=nodes(state),choices=[l.nets];
  if(l.kind==="pair")choices.push("0a1a 1b2a3a4a 2b3b0b4b");
  const reversible=used.map((a,i)=>passive.has(a.type)||((l.kind==="iv"||l.kind==="test")&&["diode","led"].includes(a.type))?i:-1).filter(i=>i>=0);
- const attached=reversible.filter(i=>state.wires.some(w=>w.some(pin=>parseInt(pin)===used[i].id)));
+ const attachedIds=new Set(state.wires.flat().map(p=>parseInt(p)));
  let best,score=Infinity;
  for(const nets of choices){
    const ideal=nets.split(" ").map(s=>s.match(/\d+[a-d]/g));
    for(const order of state.wires.length?arrangements(used):[used]){
+     const attached=reversible.filter(i=>attachedIds.has(order[i].id));
      for(let mask=0;mask<2**attached.length;mask++){
        const spec={},groups=ideal.map((net,k)=>net.map(ref=>{
          const i=parseInt(ref),j=attached.indexOf(i);

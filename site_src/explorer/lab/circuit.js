@@ -1,4 +1,4 @@
-import { gear } from "./equipment.js";
+import { gear,isAmmeter,currentFactor,currentUnit } from "./equipment.js";
 
 export function nodes({ parts, wires }) {
   const map = {};
@@ -37,9 +37,10 @@ export function circuit(state, out, warnings) {
     names = [...new Set(Object.values(net))];
   const n = names.length;
   const devices = state.parts.filter((a) => gear[a.type].ports.length);
-  const ac = devices.find((a) => a.type === "ac"),
+  const ac = devices.find((a) => a.type === "ac" && !a.off),
     freq = ac?.p[1] || 0;
-  const supplies = devices.filter((a) => ["dc", "ac", "cell", "battery"].includes(a.type));
+  const supplies = devices.filter((a) => ["dc", "ac", "cell", "battery"].includes(a.type) && !a.off);
+  if(devices.some(a=>(a.type==="dc"||a.type==="ac")&&a.off)&&!supplies.length&&!devices.some(a=>a.type==="multi"&&[3,4,5].includes(a.p[0]))) warnings.push("Turn on the supply to power the circuit.");
   if (ac && supplies.some((a) => a.type !== "ac" || a.p[1] !== freq)) {
     warnings.push("Use one supply frequency at a time.");
     return;
@@ -93,13 +94,17 @@ export function circuit(state, out, warnings) {
         );
         branches.push({ a, i, j, g, b, E, pins });
       };
+      if ((t==="dc"||t==="ac")&&a.off){
+        out[a.id]={"V (V)":0,"I (A)":0};
+        continue;
+      }
       if (supplies.includes(a)) {
         e = v;
         r = t === "ac" ? 0.05 : w;
       }
       if (["key", "tap", "switch"].includes(t)) r = v ? 1e12 : 0.001;
       if (t === "gal"&&devices.some(a=>a.type==="bridge"))r+=2000; // bridge protects the null detector
-      if (t === "amp" || t === "tg") r = 0.01;
+      if (isAmmeter(t) || t === "tg") r = 0.01;
       if (t === "volt") r = 1e8;
       if (t === "multi") {
         r = [1e8, 1e8, 0.01, 1e10, 1e10, 1000, 0.01][v];
@@ -208,6 +213,8 @@ export function circuit(state, out, warnings) {
         currents[pin]=(currents[pin]||0)+current;
       }
       let data = { "V (V)": U, "I (A)": I };
+      if(t==="fuse")data["Open fuse"]=+blown.has(a);
+      if(t==="bulb"||t==="bell")data["Power (W)"]=Math.abs(U*I);
       if (t === "diode" || t === "led") {
         const forward = !p && u > (t === "led" ? 1.8 : 0.65);
         if (on.has(a) !== forward) {
@@ -226,11 +233,11 @@ export function circuit(state, out, warnings) {
           issues.push("Short circuit or excessive load. Check the supply leads.");
         else if (Math.abs(I) < 1e-9) issues.push("Open circuit · complete a conducting path.");
       }
-      if (t === "amp" || t === "volt") {
-        const value = t === "amp" ? I : U;
-        data = t === "amp" ? { "I (A)": I } : { "V (V)": U };
-        if (value < -1e-7) issues.push(gear[t].name + " reversed · swap leads.");
-        if (Math.abs(value) > p) issues.push(gear[t].name + " overload · increase range.");
+      if (isAmmeter(t) || t==="volt"){
+        const ammeter=isAmmeter(t),value=ammeter?I*currentFactor(t):U;
+        data=ammeter?{["I ("+currentUnit(t)+")"]:value,"I (A)":I}:{"V (V)":U};
+        if(value < -1e-7)issues.push(gear[t].name+" reversed · swap leads.");
+        if(Math.abs(value)>p)issues.push(gear[t].name+" overload · increase range.");
       }
       if (t === "gal" && !devices.some(d=>d.type==="bridge") && (Math.abs(I) * 1e6) / q > 30.01)
         issues.push("Galvanometer overload · increase series resistance or adjust the shunt.");

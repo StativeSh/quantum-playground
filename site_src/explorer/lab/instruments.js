@@ -1,10 +1,13 @@
+import {isAmmeter,currentFactor} from "./equipment.js";
 // The solver remains ideal. Round on the instrument face only, and model a
 // repeatable zero error plus small observation-to-observation reading scatter.
 export function scaleSpec(a){
  const [v]=a.p;
  return ({
-   amp:["I (A)",v/100,0,v],
-   volt:["V (V)",v/100,0,v],
+   amp:["I (A)",v/50,0,v],
+   milli:["I (mA)",v/50,0,v],
+   micro:["I (µA)",v/50,0,v],
+   volt:["V (V)",v/50,0,v],
    gal:["Deflection (div)",0.5,-30,30],
    gauge:["Diameter (mm)",0.01,0,5],
    vernier:["Opening (mm)",0.1,0,150],
@@ -38,7 +41,10 @@ export function measured(state,out){
  const readings={...out};
  if(state.realistic)for(const a of state.parts){
    const raw=out[a.id]||{},r=indication(a,raw,state);
-   if(r)readings[a.id]={...raw,[r.key]:r.value};
+   if(r){
+     readings[a.id]={...raw,[r.key]:r.value};
+     if(isAmmeter(a.type))readings[a.id]["I (A)"]=r.value/currentFactor(a.type);
+   }
  }
  return readings;
 }
@@ -46,7 +52,7 @@ export function dialSvg({value,key,step,min,max,offset},fmt){
  const ticks=[];
  const x=v=>45+430*(v-min)/(max-min);
  const at=Math.max(min,Math.min(max,value));
- const centre=Math.round(at/step)*step;
+ const centre=Math.round(value/step)*step;
  for(let i=0;i<=10;i++){
    const v=min+i*(max-min)/10;
    ticks.push(`<path d="M${x(v)} 85v-19"/><text x="${x(v)}" y="59">${fmt(v)}</text>`);
@@ -58,9 +64,9 @@ export function dialSvg({value,key,step,min,max,offset},fmt){
    fine.push(`<path d="M${pos} 170v-${i%5?10:22}"/>`);
    if(!(i%5))fine.push(`<text x="${pos}" y="141">${fmt(+v.toPrecision(10))}</text>`);
  }
- return `<svg class="dialFace" viewBox="0 0 520 214" role="img" aria-label="${key} ${fmt(value)}">
- <text x="260" y="25" font-weight="bold">${key} · ${fmt(value)}</text>
+ return `<svg class="dialFace" viewBox="0 0 520 214" role="img" aria-label="${key}">
+ <text x="260" y="25" font-weight="bold">${key}</text>
  <path d="M45 85H475 M50 170H470"/>${ticks.join("")}${fine.join("")}
- <path d="M${x(at)} 66v32M${260+(at-centre)*21/step} 145v37" style="stroke:#db4a30;stroke-width:3"/>
+ <path d="M${x(at)} 66v32M${260+(value-centre)*21/step} 145v37" style="stroke:#db4a30;stroke-width:3"/>
  <text x="260" y="204">Δ = ${fmt(step)} · 0 → ${fmt(offset)}</text></svg>`;
 }

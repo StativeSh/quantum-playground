@@ -13,8 +13,6 @@ export const write=(key,value)=>{
  return true;
  }catch{return false}
 };
-export const hindi=read("language","en")==="hi";
-export const tr=(en,hi)=>hindi?hi:en;
 export function download(blob,name){
  const a=document.createElement("a");
  a.href=URL.createObjectURL(blob);
@@ -51,18 +49,11 @@ export function action(parent,label,fn,cls=""){
  parent.append(button);
  return button;
 }
-export const storageWarning=()=>notify(tr("Storage unavailable or full. Export your work.","संग्रहण उपलब्ध नहीं है। अपनी फ़ाइल डाउनलोड करें।"));
+export const storageWarning=()=>notify("Storage unavailable or full. Export your work.");
 export const modalClose=()=>modal.close();
 $("close").onclick=modalClose;
 modal.onclose=()=>{if(!modal.open)content.replaceChildren()};
 export function initUI(){
-  document.documentElement.lang=hindi?"hi":"en";
-  $("language").textContent=tr("हिन्दी","English");
-  $("language").lang=tr("hi","en");
-  $("language").onclick=()=>{
-   if(write("language",tr("hi","en")))location.reload();
-   else storageWarning();
-  };
   $("full").onclick=async()=>{
     if(document.fullscreenElement){await document.exitFullscreen();return}
     if(document.body.classList.contains("maximised")){document.body.classList.remove("maximised");return}
@@ -87,10 +78,11 @@ export function surface(){
      const u=x*pi/w;
      const curve=y+3*Math.sin(u*2+board)+6*Math.sin(u+y*.014)+2*Math.cos(4*u+y*.012);
      const grain=2*Math.sin(curve*1.36)+3*Math.sin(curve*.29)+1.5*Math.sin(curve*2.2);
-     const seam=y%160===0?-21:y%160===1?6:0;
-     const value=grain+seam+stripe[(Math.round(curve)+h)%h]*10+8*(rand()-0.5)-board%2*3;
+     const seam=y%160===0?-42:y%160===1?16:y%160===159?-8:0;
+     const ring=3.5*Math.sin(curve*.12+1.4*Math.sin(u*3+board*2))+1.75*Math.cos(6*u+curve*.09);
+     const value=grain+ring+seam+stripe[(Math.round(curve)+h)%h]*12+9*(rand()-0.5)-[1,7,0,4][board];
      const i=(y*w+x)*4;
-     image.data.set([234+value*.65,204+value,165+value,255],i);
+     image.data.set([230+value*.69,194+value,148+value,255],i);
    }
  }
  ctx.putImageData(image,0,0);

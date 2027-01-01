@@ -1,5 +1,5 @@
-import { $,tr,read,write,modal,show,content,action,download,notify,storageWarning } from "./ui.js";
-import { t,titleOf } from "./locale.js";
+import { $,read,write,modal,show,content,action,download,notify,storageWarning } from "./ui.js";
+
 import { lessons } from "./lessons.js";
 import { progress } from "./learning.js";
 import { hasRecord } from "./assessment.js";
@@ -10,17 +10,17 @@ const tasks=()=>read("teacher",[]);
 const inbox=id=>read("inbox-"+id,[]);
 const saving=(key,data)=>write(key,data)||Boolean(storageWarning());
 const file=(data,name)=>download(new Blob([JSON.stringify(data)],{type:"application/json"}),name+".json");
-const local=tr("Stored in this browser. Share links or files directly with your class. No account or automatic upload.","काम इस ब्राउज़र में रहता है। कक्षा में लिंक या फ़ाइल खुद साझा करें। कोई खाता या स्वचालित अपलोड नहीं है।");
-const invalid=tr("This file or link is invalid, too large or for a different assignment.","फ़ाइल या लिंक गलत, बहुत बड़ा या दूसरे कार्य का है।");
+const local="Stored in this browser. Share links or files directly with your class. No account or automatic upload.";
+const invalid="This file or link is invalid, too large or for a different assignment.";
 function para(text,parent=content,cls=""){
  const p=document.createElement("p");p.textContent=text;p.className=cls;parent.append(p);return p;
 }
 function due(a){
- return a.due?tr("Due ","अंतिम तिथि ")+new Date(a.due+"T00:00").toLocaleDateString():"";
+ return a.due?"Due "+new Date(a.due+"T00:00").toLocaleDateString():"";
 }
 function describe(a){
  const l=lessons[a.lesson];
- para([t(l.subject),titleOf(l),due(a)].filter(Boolean).join(" · "),content,"hint");
+ para([l.subject,l.title,due(a)].filter(Boolean).join(" · "),content,"hint");
  if(a.instructions)para(a.instructions,content,"instructions");
 }
 function fileInput(title,handle,multiple=false){
@@ -59,9 +59,9 @@ export function setupClass({current,begin,finish,review,peers,canStart}){
    const bar=$("session");
    bar.hidden=false;bar.replaceChildren();
    const span=document.createElement("span");span.textContent=a.title;bar.append(span);
-   action(bar,tr("Details","जानकारी"),details).id="details";
-   action(bar,tr("Hand in","जमा करें"),submit,"primary").id="handIn";
-   action(bar,tr("Leave","बाहर जाएं"),leave).id="leaveTask";
+   action(bar,"Details",details).id="details";
+   action(bar,"Hand in",submit,"primary").id="handIn";
+   action(bar,"Leave",leave).id="leaveTask";
  }
  function leave(){
    if(!active)return;
@@ -71,41 +71,41 @@ export function setupClass({current,begin,finish,review,peers,canStart}){
  }
  function details(){
     show(active.title,"classView");describe(active);
-    para(tr("Work is saved here. Export your attempt and give the file to your teacher. Leaving keeps your draft on this device.","यहाँ काम सहेजा जा रहा है। अपनी फ़ाइल डाउनलोड कर शिक्षक को दें। बाहर जाने पर भी काम सुरक्षित रहेगा।"));
-    action(content,tr("Hand in","जमा करें"),submit,"primary");
-    action(content,tr("Leave assignment","कार्य छोड़ें"),leave);
+    para("Work is saved here. Export your attempt and give the file to your teacher. Leaving keeps your draft on this device.");
+    action(content,"Hand in",submit,"primary");
+    action(content,"Leave assignment",leave);
  }
  function submit(){
    const a=active;
    if(!a)return;
    const snap=current();
    const {count,need}=progress(lessons[a.lesson],snap.state);
-   show(tr("Hand in assignment","कार्य जमा करें"),"classView");
+   show("Hand in assignment","classView");
    describe(a);
-   para(tr("Valid observations","मान्य माप")+" · "+count+"/"+need+" · "+tr("Viva","मौखिक परीक्षा")+" "+(snap.state.viva?.correct?"✓":"–")+" · "+tr("Conclusion","निष्कर्ष")+" "+(hasRecord(snap.state)?"✓":"–"));
-   content.insertAdjacentHTML("beforeend",`<label>${tr("Student name or roll number","नाम या अनुक्रमांक")}<input id="studentCode" maxlength="50" autocomplete="off"></label>`);
-   para(tr("The JSON file contains your name or roll number, apparatus, readings, viva status and notes. Send this file to your teacher yourself. You can keep working after export.","JSON फ़ाइल में नाम या अनुक्रमांक, उपकरण, माप, मौखिक परीक्षा और नोट्स हैं। इसे अपने शिक्षक को खुद दें। डाउनलोड के बाद भी काम जारी रख सकते हैं।"),content,"hint");
+   para("Valid observations"+" · "+count+"/"+need+" · "+"Viva"+" "+(snap.state.viva?.correct?"✓":"–")+" · "+"Conclusion"+" "+(hasRecord(snap.state)?"✓":"–"));
+   content.insertAdjacentHTML("beforeend",`<label>Student name or roll number<input id="studentCode" maxlength="50" autocomplete="off"></label>`);
+   para("The JSON file contains your name or roll number, apparatus, readings, viva status and notes. Send this file to your teacher yourself. You can keep working after export.",content,"hint");
    const status=para("",content,"error");
-   const save=action(content,tr("Download submission","कार्य डाउनलोड करें"),()=>{
+   const save=action(content,"Download submission",()=>{
      const student=$("studentCode").value.trim();
-     if(!student||!snap.state.rows.length){status.textContent=tr("Enter a name or roll number and record at least one observation.","नाम या अनुक्रमांक दर्ज करें और कम से कम एक माप लें।");return}
+     if(!student||!snap.state.rows.length){status.textContent="Enter a name or roll number and record at least one observation.";return}
      try{
        const submission=submissionSpec({type:"lab-work-1",id:newId(),assignment:a.id,student,date:Date.now(),snapshot:snap});
        if(new Blob([JSON.stringify(submission)]).size>limit)throw Error();
        file(submission,"work-"+a.id.slice(0,8));
-       status.textContent=tr("Saved. Share the downloaded file with your teacher.","सहेजा गया। फ़ाइल शिक्षक से साझा करें।");
+       status.textContent="Saved. Share the downloaded file with your teacher.";
        status.className="success";
-     }catch{status.textContent=tr("Cannot export this attempt. Save your PDF, then reduce the number of readings or extra items.","फ़ाइल नहीं बनी। PDF सहेजकर अतिरिक्त माप या उपकरण घटाएं।")}
+     }catch{status.textContent="Cannot export this attempt. Save your PDF, then reduce the number of readings or extra items."}
    },"primary");
    save.id="downloadWork";
-   action(content,tr("Back to bench","मेज़ पर लौटें"),()=>modal.close());
+   action(content,"Back to bench",()=>modal.close());
  }
  function preview(input){
    const a=assignmentSpec(input);
    show(a.title,"classView");describe(a);
    para(local);
    const resume=read("homework-"+a.id,null);
-   action(content,resume?tr("Resume assignment","कार्य जारी रखें"):tr("Start assignment","कार्य शुरू करें"),()=>launch(a),"primary").id="acceptTask";
+   action(content,resume?"Resume assignment":"Start assignment",()=>launch(a),"primary").id="acceptTask";
  }
  function fromLink(){
    if(!location.hash.startsWith("#assign=")||!canStart())return;
@@ -115,12 +115,12 @@ export function setupClass({current,begin,finish,review,peers,canStart}){
  }
  function home(){
    if(active)return details();
-   show(tr("Classroom","कक्षा"),"classView");
+   show("Classroom","classView");
    const homeActions=document.createElement("div");homeActions.className="choices";content.append(homeActions);
    for(const [name,help,id,fn] of [
-    [tr("Work together","साथ में काम करें"),tr("Share a live bench with one classmate.","एक साथी के साथ लाइव मेज़ पर काम करें।"),"pairUp",peers],
-    [tr("Open assignment","कार्य खोलें"),tr("Open a teacher’s link or load a class file.","शिक्षक के लिंक या फ़ाइल से कार्य खोलें।"),"studentView",student],
-    [tr("Teacher dashboard","शिक्षक डैशबोर्ड"),tr("Assign work, review submissions and export marks.","कार्य दें, समीक्षा करें व अंक डाउनलोड करें।"),"teacherView",teacher]
+    ["Work together","Share a live bench with one classmate.","pairUp",peers],
+    ["Open assignment","Open a teacher’s link or load a class file.","studentView",student],
+    ["Teacher dashboard","Assign work, review submissions and export marks.","teacherView",teacher]
    ]){
      const button=action(homeActions,name,fn);
      button.id=id;
@@ -129,31 +129,31 @@ export function setupClass({current,begin,finish,review,peers,canStart}){
    para(local,content,"hint");
  }
  function student(){
-   show(tr("Open assignment","कार्य खोलें"),"classView");
-   content.innerHTML=`<label>${tr("Paste an assignment link","कार्य लिंक चिपकाएं")}<textarea rows="3" id="assignmentURL" maxlength="18000"></textarea></label>`;
+   show("Open assignment","classView");
+   content.innerHTML=`<label>Paste an assignment link<textarea rows="3" id="assignmentURL" maxlength="18000"></textarea></label>`;
    const error=para("",content,"error");
-   action(content,tr("Open","खोलें"),()=>{
+   action(content,"Open",()=>{
      try{preview(fromCode($("assignmentURL").value.trim().split("#assign=").at(-1)))}catch{error.textContent=invalid}
    },"primary").id="loadLink";
-   fileInput(tr("Or choose an assignment file","या कार्य फ़ाइल चुनें"),([a])=>preview(a));
-   for(const a of read("recentTasks",[]))action(content,tr("Resume · ","जारी रखें · ")+a.title,()=>preview(a),"wide");
-   action(content,tr("Back","वापस"),home);
+   fileInput("Or choose an assignment file",([a])=>preview(a));
+   for(const a of read("recentTasks",[]))action(content,"Resume · "+a.title,()=>preview(a),"wide");
+   action(content,"Back",home);
  }
  function teacher(){
-    show(tr("Teacher dashboard","शिक्षक डैशबोर्ड"),"classView");
+    show("Teacher dashboard","classView");
     para(local,content,"hint");
-    action(content,tr("New assignment","नया कार्य"),create,"primary").id="newTask";
-    action(content,tr("Back","वापस"),home);
+    action(content,"New assignment",create,"primary").id="newTask";
+    action(content,"Back",home);
     const data=tasks();
-    if(!data.length)para(tr("Create your first assignment and share the link with your students.","पहला कार्य बनाकर लिंक विद्यार्थियों को दें।"));
+    if(!data.length)para("Create your first assignment and share the link with your students.");
     for(const a of data){
        const n=inbox(a.id).length;
        const b=action(content,a.title,()=>manage(a),"wide classRow");
        b.dataset.taskId=a.id;
        const desc=document.createElement("span");
-       desc.textContent=[t(lessons[a.lesson].subject),due(a),n+tr(" submissions"," उत्तर")].filter(Boolean).join(" · ");b.append(desc);
+       desc.textContent=[lessons[a.lesson].subject,due(a),n+" submissions"].filter(Boolean).join(" · ");b.append(desc);
     }
-    fileInput(tr("Restore an assignment from its original JSON file","पुरानी JSON फ़ाइल से कार्य बहाल करें"),([input])=>{
+    fileInput("Restore an assignment from its original JSON file",([input])=>{
        const a=assignmentSpec(input);
        const exists=tasks().find(task=>task.id===a.id);
        if(exists)manage(exists);
@@ -161,48 +161,48 @@ export function setupClass({current,begin,finish,review,peers,canStart}){
     });
  }
  function create(){
-    show(tr("New assignment","नया कार्य"),"classView");
+    show("New assignment","classView");
     const now=lessons[current().index];
-    content.innerHTML=`<label>${tr("Course","पाठ्यक्रम")}<select id="taskSubject"></select></label>
-    <label>${tr("Experiment","प्रयोग")}<select id="taskLesson"></select></label>
-    <label>${tr("Title","शीर्षक")}<input id="taskTitle" maxlength="90"></label>
-    <label>${tr("Instructions","निर्देश")}<textarea id="taskNotes" maxlength="800" rows="4"></textarea></label>
-    <label>${tr("Due date (optional)","अंतिम तिथि (वैकल्पिक)")}<input type="date" id="dueDate"></label>`;
+    content.innerHTML=`<label>Course<select id="taskSubject"></select></label>
+    <label>Experiment<select id="taskLesson"></select></label>
+    <label>Title<input id="taskTitle" maxlength="90"></label>
+    <label>Instructions<textarea id="taskNotes" maxlength="800" rows="4"></textarea></label>
+    <label>Due date (optional)<input type="date" id="dueDate"></label>`;
     const subject=$("taskSubject"),select=$("taskLesson"),title=$("taskTitle");
-    for(const s of new Set(lessons.map(l=>l.subject)))subject.add(new Option(t(s),s,false,s===now.subject));
+    for(const s of new Set(lessons.map(l=>l.subject)))subject.add(new Option(s,s,false,s===now.subject));
     const fill=()=>{
       select.replaceChildren();
-      for(const l of lessons.filter(l=>l.subject===subject.value))select.add(new Option(t(l.section)+" · "+titleOf(l),l.id,false,l===now));
-      title.value=titleOf(lessons[+select.value]);
+      for(const l of lessons.filter(l=>l.subject===subject.value))select.add(new Option(l.section+" · "+l.title,l.id,false,l===now));
+      title.value=lessons[+select.value].title;
     };
     subject.onchange=fill;fill();
-    select.onchange=()=>title.value=titleOf(lessons[+select.value]);
-    para(tr("The shared link includes your instructions. Leave personal information out.","निर्देश साझा लिंक में होंगे। निजी जानकारी न डालें।"),content,"hint");
-    action(content,tr("Create assignment","कार्य बनाएं"),()=>{
+    select.onchange=()=>title.value=lessons[+select.value].title;
+    para("The shared link includes your instructions. Leave personal information out.",content,"hint");
+    action(content,"Create assignment",()=>{
        if(!$("dueDate").reportValidity())return;
-       const a=assignmentSpec({type:"lab-task-1",id:newId(),title:title.value.trim()||titleOf(lessons[+select.value]),lesson:+select.value,due:$("dueDate").value,instructions:$("taskNotes").value.trim()});
+       const a=assignmentSpec({type:"lab-task-1",id:newId(),title:title.value.trim()||lessons[+select.value].title,lesson:+select.value,due:$("dueDate").value,instructions:$("taskNotes").value.trim()});
        if(saving("teacher",[a,...tasks()]))manage(a);
     },"primary").id="createTask";
-    action(content,tr("Cancel","रद्द करें"),teacher);
+    action(content,"Cancel",teacher);
  }
  function manage(a){
    show(a.title,"classView");describe(a);
-   action(content,tr("All assignments","सभी कार्य"),teacher);
-   action(content,tr("Student preview","विद्यार्थी दृश्य"),()=>preview(a));
+   action(content,"All assignments",teacher);
+   action(content,"Student preview",()=>preview(a));
    const url=location.href.split("#")[0]+"#assign="+toCode(a);
    if(/^https?:/.test(location.protocol)){
-      content.insertAdjacentHTML("beforeend",`<label>${tr("Share this assignment link","यह कार्य लिंक साझा करें")}<input id="taskLink" readonly></label>`);
+      content.insertAdjacentHTML("beforeend",`<label>Share this assignment link<input id="taskLink" readonly></label>`);
       $("taskLink").value=url;
-      action(content,tr("Copy link","लिंक कॉपी करें"),async e=>{
+      action(content,"Copy link",async e=>{
          $("taskLink").select();
-         try{await navigator.clipboard.writeText(url);e.target.textContent=tr("Copied","कॉपी हुआ")}
-         catch{e.target.textContent=tr("Link selected. Use Copy.","लिंक चुना है। कॉपी करें।")}
+         try{await navigator.clipboard.writeText(url);e.target.textContent="Copied"}
+         catch{e.target.textContent="Link selected. Use Copy."}
       },"primary").id="copyLink";
    }
-   action(content,tr("Download assignment","कार्य फ़ाइल डाउनलोड"),()=>file(a,"assignment-"+a.id.slice(0,8))).id="downloadTask";
+   action(content,"Download assignment",()=>file(a,"assignment-"+a.id.slice(0,8))).id="downloadTask";
    const list=inbox(a.id);
-   content.insertAdjacentHTML("beforeend",`<h3>${tr("Submissions","जमा कार्य")} · ${list.length}</h3>`);
-   fileInput(tr("Import student JSON files","विद्यार्थी JSON फ़ाइलें आयात करें"),items=>{
+   content.insertAdjacentHTML("beforeend",`<h3>Submissions · ${list.length}</h3>`);
+   fileInput("Import student JSON files",items=>{
      const submissions=items.map(submissionSpec);
      const combined=inbox(a.id);
      for(const work of submissions){
@@ -213,8 +213,8 @@ export function setupClass({current,begin,finish,review,peers,canStart}){
    },true);
    if(list.length){
      const total=list.reduce((sum,s)=>sum+score(s).points,0);
-     para(tr("Average","औसत")+" · "+(total/list.length).toFixed(1)+"/10");
-     action(content,tr("Export gradebook (CSV)","अंक सूची (CSV)"),()=>{
+     para("Average"+" · "+(total/list.length).toFixed(1)+"/10");
+     action(content,"Export gradebook (CSV)",()=>{
         const rows=[["Student","Assignment","Submitted","Observations","Target","Suggested /10","Teacher /10","Feedback"]];
         for(const item of list){
           const {count,need,proposed}=score(item);
@@ -228,12 +228,12 @@ export function setupClass({current,begin,finish,review,peers,canStart}){
        const b=action(content,item.student+" · "+points+"/10",()=>inspectWork(a,item),"wide classRow");
        b.dataset.work=item.id;
        const meta=document.createElement("span");
-       meta.textContent=[count+"/"+need+tr(" observations"," प्रेक्षण"),new Date(item.date).toLocaleString(),late?tr("Late","विलंबित"):"",item.mark!=null?tr("Reviewed","समीक्षित"):tr("Suggested","प्रस्तावित")].filter(Boolean).join(" · ");
+       meta.textContent=[count+"/"+need+" observations",new Date(item.date).toLocaleString(),late?"Late":"",item.mark!=null?"Reviewed":"Suggested"].filter(Boolean).join(" · ");
        b.append(meta);
      }
    }
-   action(content,tr("Delete assignment and submissions","कार्य और जमा उत्तर मिटाएं"),()=>{
-     if(confirm(tr("Delete this assignment and its submissions from this browser?","इस ब्राउज़र से यह कार्य और इसके उत्तर मिटाएं?"))){
+   action(content,"Delete assignment and submissions",()=>{
+     if(confirm("Delete this assignment and its submissions from this browser?")){
          if(saving("teacher",tasks().filter(x=>x.id!==a.id))){saving("inbox-"+a.id,null);teacher()}
      }
    },"link").id="deleteTask";
@@ -242,24 +242,24 @@ export function setupClass({current,begin,finish,review,peers,canStart}){
    show(item.student,"classView");
    const {count,need,proposed}=score(item);
    const s=item.snapshot.state;
-   para(tr("Suggested score","प्रस्तावित अंक")+" · "+proposed+"/10");
-   para(tr("2 for valid setup, up to 4 for distinct observations, 2 for viva and 2 for a conclusion with a numerical result. Review imported evidence before awarding marks.","सही संयोजन के 2, अलग मापों के 4 तक, मौखिक परीक्षा के 2 और संख्यात्मक निष्कर्ष के 2 अंक। अंक देने से पहले प्रमाण जाँचें।"),content,"hint");
-   para(count+"/"+need+tr(" observations · Viva "," माप · मौखिक परीक्षा ")+(s.viva?.correct?"✓":"–"));
-   para(s.notes||tr("No written conclusion.","निष्कर्ष नहीं लिखा।"),content,"instructions");
-   action(content,tr("Open a copy on bench","मेज़ पर प्रति खोलें"),()=>{modal.close();review(structuredClone(item.snapshot))}).id="reviewWork";
-   content.insertAdjacentHTML("beforeend",`<label>${tr("Teacher score /10","शिक्षक के अंक /10")}<input id="teacherMark" type="number" min="0" max="10" step="0.5" required></label>
-   <label>${tr("Feedback","टिप्पणी")}<textarea id="feedback" rows="3" maxlength="800"></textarea></label>`);
+   para("Suggested score"+" · "+proposed+"/10");
+   para("2 for valid setup, up to 4 for distinct observations, 2 for viva and 2 for a conclusion with a numerical result. Review imported evidence before awarding marks.",content,"hint");
+   para(count+"/"+need+" observations · Viva "+(s.viva?.correct?"✓":"–"));
+   para(s.notes||"No written conclusion.",content,"instructions");
+   action(content,"Open a copy on bench",()=>{modal.close();review(structuredClone(item.snapshot))}).id="reviewWork";
+   content.insertAdjacentHTML("beforeend",`<label>Teacher score /10<input id="teacherMark" type="number" min="0" max="10" step="0.5" required></label>
+   <label>Feedback<textarea id="feedback" rows="3" maxlength="800"></textarea></label>`);
    $("teacherMark").value=item.mark??proposed;
    $("feedback").value=item.feedback||"";
-   action(content,tr("Save review","समीक्षा सहेजें"),()=>{
+   action(content,"Save review",()=>{
       if(!$("teacherMark").reportValidity())return;
       item.mark=+$("teacherMark").value;item.feedback=$("feedback").value;
       const list=inbox(a.id).map(x=>x.id===item.id?item:x);
       if(saving("inbox-"+a.id,list))manage(a);
    },"primary").id="saveReview";
-   action(content,tr("Back","वापस"),()=>manage(a));
-   action(content,tr("Delete submission","उत्तर मिटाएं"),()=>{
-      if(confirm(tr("Delete this submission?","यह उत्तर मिटाएं?"))&&saving("inbox-"+a.id,inbox(a.id).filter(x=>x.id!==item.id)))manage(a);
+   action(content,"Back",()=>manage(a));
+   action(content,"Delete submission",()=>{
+      if(confirm("Delete this submission?")&&saving("inbox-"+a.id,inbox(a.id).filter(x=>x.id!==item.id)))manage(a);
    },"link");
  }
  window.addEventListener("hashchange",fromLink);

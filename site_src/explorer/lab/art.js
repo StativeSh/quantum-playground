@@ -1,138 +1,174 @@
-import {face} from "./faces.js";
+import { face } from "./faces.js";
+import { opticalArt } from "./optical-art.js";
+import { toolsArt } from "./tools-art.js";
+import { range, dark, silver, brass, ink, box, disc, path, text, screw, wood, stand } from "./drawing.js";
 import { gear } from "./equipment.js";
-const repeat = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join("");
-const path = (d, fill = "none", stroke = "#344557", w = 2) =>
-  `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>`;
-const rect = (x, y, w, h, c, r = 4) =>
-  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`;
-const circle = (x, y, r, c) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
-const label = (y, s, size = 12, c = "#283648") =>
-  `<text x="0" y="${y}" text-anchor="middle" font-size="${size}" font-weight="700" fill="${c}">${s}</text>`;
-const dark = "#29384b",
-  metal = "#95a6b2",
-  red = "#e35244",
-  gold = "#f7b947",
-  white = "#fff",
-  glass = "#b8edfa",
-  wood = "#c58347";
-const base = rect(-31, 28, 62, 8, dark) + rect(-4, 0, 8, 30, metal);
-const leads = path("M-50 0H50", "none", metal, 5);
-const woodBase = rect(-51, 6, 102, 19, "#8b5029") + rect(-51, 4, 102, 15, "#d69857");
-export function art(a,value=0,data={}) {
- const detail=face(a,value,data);
- if(detail)return detail;
-  const { icon } = gear[a.type],
-    v = a.p?.[0] || 0;
-  switch (icon) {
-    case "power":
- return rect(-41,-22,71,44,dark)+rect(30,-8,9,16,gold)+label(4,"RAY",10,white);
 
-    case "diode":
-      return leads + rect(-21, -11, 42, 22, dark) + rect(10, -11, 5, 22, white);
-    case "resistor":
-      return (
-        leads +
-        rect(-30, -12, 60, 24, "#deb782", 10) +
-        ["#98412a", dark, red, "#b18e38"].map((c, i) => rect(-21 + i * 12, -12, 5, 24, c, 0)).join("")
-      );
-    case "scale":return rect(-55,-9,110,22,"#eabe79")+repeat(21,i=>rect(i*5-50,-9,1,i%5?6:11,dark));
-    case "cell":
-      return (
-        rect(-35, -22, 70, 44, dark) +
-        rect(12, -22, 23, 44, wood) +
-        rect(35, -9, 6, 18, metal) +
-        label(5, "+", 18, white)
-      );
-    case "box":
-      return woodBase + rect(-48, -23, 96, 34, dark) + repeat(5, (i) => circle(i * 17 - 34, -7, 6, gold));
-    case "ldr":
-      return (
-        rect(-12, 8, 24, 20, dark) +
-        circle(0, -7, 24, "#eedcb5") +
-        path("M-7 12L-10 -7L0 -2L10 -7L7 12") +
-        circle(-9, -17, 5, "#fff9")
-      );
-    case "cap":
-      return leads + rect(-12, -26, 24, 52, "#3974a1") + rect(4, -26, 6, 52, glass);
-    case "bell":
-      return base + path("M-30 0 A30 30 0 0 1 30 0Z", gold) + circle(0, 6, 6, dark);
-    case "transformer":
-      return (
-        rect(-39, -30, 78, 60, dark) +
-        rect(-21, -13, 42, 26, white) +
-        repeat(7, (i) => rect(-46, i * 7 - 24, 30, 5, wood) + rect(15, i * 7 - 24, 30, 5, red))
-      );
-    case "candle":
-      return base + rect(-10, -9, 20, 40, "#efaf68") + path("M0 -10Q-17 -15 1 -36Q17 -13 0 -10", gold, "#ed8329");
-    case "convex":
-    case "concave":
-    case "cm":
-    case "vm":
-    case "plane":
-      return (
-        base +
-        path(
-          {
-            convex: "M0 -38Q32 -9 0 22Q-32 -9 0 -38",
-            concave: "M-17 -38H17Q0 -9 17 22H-17Q0 -9 -17 -38",
-            cm: "M0 -38Q30 -9 0 22",
-            vm: "M0 -38Q-30 -9 0 22",
-            plane: "M0 -38V22",
-          }[icon],
-          glass,
-          "#407d98",
-          4,
+const red = "#bf3f2f",
+  grip = "url(#bakelite)",
+  steel = "url(#blade)",
+  copper = "url(#copper)";
+const leads = path("M-50 0H50", steel, 4);
+function compass(a, angle) {
+  const tangent = a.type === "tg";
+  return (
+    (tangent
+      ? wood +
+        range(
+          3,
+          (i) =>
+            `<ellipse rx="${42 - i * 3}" ry="${37 - i * 3}" stroke="#c7642a" fill="none" stroke-width="2.5"/>`,
         )
-      );
-    case "prism":
-      return path("M0 -35L-40 29H40Z", glass, "#5298ae") + path("M0 -35L-9 17L40 29", "none", white);
-    case "slab":
-    case "liquid":
-      return rect(-35, -24, 70, 52, "#7bbccc") + rect(-31, -22, 62, 42, glass) + rect(-31, 0, 62, 20, "#68c2e7");
-    case "laser":
-      return rect(-37, -12, 55, 24, dark) + rect(16, -5, 37, 8, red);
-    case "slit":
-      return rect(-20, -32, 17, 64, dark) + rect(3, -32, 17, 64, dark);
-    case "mag":
-      return rect(-44, -13, 44, 26, red) + rect(0, -13, 44, 26, "#4378b2") + label(5, "N　　　 S", 13, white);
-    case "compass":
-    case "wheel":
-    case "pro":
-      return (
-        circle(0, 0, 34, dark) +
-        circle(0, 0, 29, "#fffaed") +
-        '<g transform="rotate(' +
-        value +
-        ')">' +
-        path("M0 -26L8 1H-8Z", red, red) +
-        path("M0 26L8 1H-8Z", dark) +
-        "</g>"
-      );
-    case "mass":
-      return base + repeat(4, (i) => rect(-22, 14 - 12 * i, 44, 10, dark));
-    case "balls":
-      return path("M-20 20L0 -30L20 20") + circle(-20, 20, 10, wood) + circle(20, 20, 10, wood);
-    case "gauge":
-      return (
-        path("M-28 -10Q-28 37 4 14V0", "none", dark, 9) +
-        rect(-42, -16, 80, 12, metal) +
-        rect(9, -20, 30, 20, wood)
-      );
-    case "scope":
-      return base + rect(-12, -34, 24, 45, dark) + rect(-17, -37, 34, 8, metal);
-    case "stand":
-    case "needle":
-      return (
-        base +
-        rect(-2, -37, 4, 60, dark) +
-        (icon === "stand" ? rect(-20, -20, 40, 5, metal) : circle(0, -33, 5, red))
-      );
-    default:
-      return (
-        base +
-        rect(-36, -33, 72, 51, metal) +
-        rect(-33, -30, 66, 45, "#f8fbfd") +
-        (icon === "grid" ? repeat(6, (i) => rect(-33, i * 7 - 29, 66, 1, metal)) : "")
-      );
+      : "") +
+    disc(0, 0, 34, grip) +
+    disc(0, 0, 32, brass) +
+    disc(0, 0, 29, "#fdf7e9") +
+    range(36, (i) => `<g transform="rotate(${i * 10})">${box(-0.45, -28, 0.9, i % 3 ? 2 : 4, ink, 0)}</g>`) +
+    text(0, -16, "N", 6, red) +
+    text(0, 22, "S", 6) +
+    text(20, 2, "E", 6) +
+    text(-20, 2, "W", 6) +
+    `<g transform="rotate(${angle})">` +
+    path("M0 -25L4 0H-4Z", red, 1, red) +
+    path("M-4 0H4L0 25Z", dark, 1, dark) +
+    "</g>" +
+    disc(0, 0, 4, brass) +
+    screw(0, 0)
+  );
+}
+function remaining(a, value, data) {
+  const t = a.type,
+    [v, w, z] = a.p,
+    { icon } = gear[t];
+  if (icon === "compass") return compass(a, value);
+  if (t === "diode")
+    return (
+      leads +
+      box(-23, -11, 46, 22, "url(#enamel)", 5) +
+      box(11, -11, 5, 22, steel, 0) +
+      text(-5, 2, "PN", 7, "#fff") +
+      text(-35, -7, "A", 8) +
+      text(36, -7, "K", 8)
+    );
+  if (t === "shunt")
+    return (
+      wood +
+      box(-37, -11, 74, 20, steel) +
+      box(-35, -8, 11, 23, brass) +
+      box(24, -8, 11, 23, brass) +
+      disc(-30, -8, 7, silver) +
+      disc(30, -8, 7, silver) +
+      screw(-30, -8) +
+      screw(30, -8) +
+      text(0, 2, +v.toFixed(3) + " Ω", 7)
+    );
+  if (t === "fuse")
+    return (
+      leads +
+      box(-35, -11, 70, 22, "url(#glass)") +
+      box(-38, -13, 15, 26, steel) +
+      box(23, -13, 15, 26, steel) +
+      path(data["Open fuse"] ? "M-23 0L-9 -1M9 3L23 0" : "M-23 0H23", red, 1.4) +
+      text(0, -16, v + " A", 8)
+    );
+  if (t === "wood" || t === "rod")
+    return (
+      box(-47, -14, 94, 28, t === "wood" ? "url(#walnut)" : steel, 7) +
+      box(37, -13, 9, 26, t === "wood" ? "#8c4a20" : silver, 5)
+    );
+  if (t === "cell" && z === 1)
+    return (
+      box(-40, -19, 80, 45, "url(#glass)", 4) +
+      box(-36, -8, 72, 31, "#9acadb") +
+      box(-27, -30, 8, 52, silver) +
+      box(19, -30, 8, 52, copper) +
+      box(-4, -16, 8, 41, "#efe5bd") +
+      text(0, 37, "Zn   |   Cu", 8)
+    );
+  if (t === "battery" || t === "cell")
+    return (
+      box(-46, -20, 92, 40, "url(#enamel)", 5) +
+      box(19, -20, 27, 40, copper, 2) +
+      box(-48, -18, 4, 36, steel, 1) +
+      box(46, -7, 6, 14, steel) +
+      text(31, 5, "+", 16, "white") +
+      text(-15, 4, v + " V", 13, "#f1f5ed")
+    );
+  if (t === "ldr")
+    return (
+      wood +
+      disc(0, -6, 27, silver) +
+      disc(0, -6, 24, "#f1d793") +
+      path(
+        "M-18 -12V-1Q-18 6 -12 5V-19Q-12 -25 -6 -19V6Q-6 13 0 6V-19Q0 -25 6 -19V6Q6 13 12 6V-18Q18 -15 18 -6V1",
+        "#a15035",
+        2.3,
+      ) +
+      disc(-9, -20, 4, "#fff9")
+    );
+  if (t === "cap")
+    return (
+      leads +
+      box(-20, -28, 40, 56, "url(#enamel)") +
+      box(-18, -32, 36, 6, silver) +
+      box(-20, 24, 40, 6, silver) +
+      box(10, -26, 7, 50, "#acc0d2", 0) +
+      range(4, (i) => text(13.5, -17 + i * 12, "−", 7)) +
+      text(-5, 0, v, 9, "white") +
+      text(-5, 11, "µF", 7, "white")
+    );
+  if (t === "bell")
+    return (
+      stand +
+      box(-32, -7, 64, 22, grip) +
+      disc(0, -10, 28, brass) +
+      disc(0, -10, 22, "#dfb158") +
+      screw(0, -10) +
+      path("M-31 -16L-40 20", steel, 4) +
+      disc(-30, -16, 6, dark) +
+      disc(-9, -22, 5, "#fef2cf")
+    );
+  if (icon === "transformer")
+    return (
+      wood +
+      path("M-34 17V-26H34V17Z", dark, 14) +
+      range(4, (i) =>
+        path(`M${-29 - i * 3} ${12 + i * 3}V${-21 - i * 3}H${29 + i * 3}V${12 + i * 3}Z`, "#455565", 1),
+      ) +
+      (t === "tcore"
+        ? ""
+        : range(8, (i) => box(-50, -23 + i * 5, 31, 4, copper) + box(19, -23 + i * 5, 31, 4, "url(#lacquer)")))
+    );
+  if (t === "mag")
+    return (
+      box(-47, -12, 94, 30, dark) +
+      box(-47, -15, 47, 28, "url(#lacquer)", 1) +
+      box(0, -15, 47, 28, "#3164a6", 1) +
+      box(-45, -13, 90, 3, "#ffffff57") +
+      text(-23, 5, "N", 16, "white") +
+      text(23, 5, "S", 16, "white")
+    );
+  if (t === "mass") {
+    const n = Math.min(6, 1 + Math.ceil(v * 2));
+    return (
+      path("M0 28V-26q14 -15 0 -15q-9 0 -7 8", dark, 3) +
+      box(-25, 28, 50, 4, ink) +
+      range(n, (i) => box(-22, 19 - i * 8, 44, 7, brass, 1) + box(-5, 19 - i * 8, 4, 7, ink, 0))
+    );
   }
+  if (t === "balls") {
+    const length = 57,
+      x = Math.min(34, (length * v) / (2 * z)),
+      y = length * Math.sqrt(1 - (x / length) ** 2) - 30;
+    return (
+      box(-22, -35, 44, 6, grip) +
+      path(`M${-x} ${y}L0 -30L${x} ${y}`, ink, 1.25) +
+      disc(-x, y, 8, silver) +
+      disc(x, y, 8, silver)
+    );
+  }
+  return "";
+}
+export function art(a, value = 0, data = {}, optics) {
+  return opticalArt(a, data, optics) || toolsArt(a, data) || face(a, value, data) || remaining(a, value, data);
 }

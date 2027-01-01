@@ -2,25 +2,15 @@ import { measurements } from "./stations.js";
 import { gear } from "./equipment.js";
 import { circuit } from "./circuit.js";
 import { connections, wireMessage } from "./connections.js";
+import {simulateOptics} from "./optics.js";
 const rad = Math.PI / 180;
-const dist = (a, b) => Math.abs(a.x - b.x) / 6;
-const lenses = ["convex", "concave", "cm", "vm"];
-const f = (a) => a.p[0] * (["concave", "vm"].includes(a.type) ? -1 : 1);
-
 export function simulate(state) {
   const { parts } = state,
     out = {},
     warnings = [],
     lines = [];
   const get = (t) => parts.find((a) => a.type === t);
-  const line = (x, y, X, Y, color = "#eb8832",virtual=false) => lines.push({ x, y, X, Y, color,virtual });
   const flow=circuit(state, out, warnings) || [];
-  const source = get("candle") || get("needle"),
-    screen = get("screen");
-  const liquid = get("liquid"),
-    scope = get("scope"),
-    ray = get("ray");
-  const optics = parts.filter((a) => lenses.includes(a.type)).sort((a, b) => a.x - b.x);
   for (const a of parts) {
     const {
       p: [v, w, z],
@@ -29,49 +19,6 @@ export function simulate(state) {
     } = a;
     if (!out[id]) out[id] = Object.fromEntries(gear[t].settings.map(([label], i) => [label, a.p[i]]));
     if (t === "wire") out[id]["R (Ω)"] = (z * v) / 100 / (Math.PI * (w / 2) ** 2);
-    if (lenses.includes(t)) out[id] = { "Power (D)": 100 / f(a) };
-    if (t === "prism" || t === "hollow" || t === "slab") {
-      const n = t === "hollow" && liquid ? liquid.p[0] : w;
-      const r = Math.asin(Math.sin(v * rad) / n);
-      let dev = 0;
-      if (t === "slab") {
-        out[id] = {
-          "i (°)": v,
-          "r (°)": r / rad,
-          "Shift (cm)": (z * Math.sin(v * rad - r)) / Math.cos(r),
-          "Depth (cm)": z / n,
-        };
-        if (scope) out[id]["Focus error (cm)"] = scope.p[0] - z / n;
-      } else {
-        const s = n * Math.sin(z * rad - r);
-        if (Math.abs(s) > 1) {
-          warnings.push("Total internal reflection · change incidence.");
-          continue;
-        }
-        dev = v + Math.asin(s) / rad - z;
-        out[id] = { "i (°)": v, "Deviation (°)": dev, Index: n };
-      }
-      if (ray) {
-        if (ray.x >= a.x || Math.abs(ray.y - a.y) > 25)
-          warnings.push("Place the ray box to the left and align its centre.");
-        line(ray.x, ray.y, a.x, a.y);
-        const offset = (out[id]["Shift (cm)"] || 0) * 6;
-        line(a.x, a.y, a.x + 40, a.y + offset);
-        line(a.x + 40, a.y + offset, a.x + 400 * Math.cos(dev * rad), a.y + offset + 400 * Math.sin(dev * rad));
-      }
-    }
-    if (t === "slit" && screen && get("laser")) {
-      const laser = get("laser"),
-        D = dist(a, screen);
-      if(screen.x<=a.x || laser.x>=a.x || Math.abs(laser.y-a.y)>20 || Math.abs(screen.y-a.y)>20 || [a,screen,laser].some(p=>p.rotation%180)){
-        warnings.push("Align laser → slit → screen. Keep their centres level.");
-        continue;
-      }
-      const width = (2 * laser.p[0] * 1e-6 * D * 10) / v;
-      out[id] = { "D (cm)": D, "Central width (mm)": width };
-      line(laser.x, laser.y, a.x, a.y, "#f34c46");
-      for (let j = -4; j <= 4; j++) line(a.x, a.y, screen.x, a.y + j * width * 5, "#ef5546");
-    }
     if (t === "sono" && get("mass")) {
       const hz = Math.sqrt((get("mass").p[0] * 9.8) / (w / 1000)) / ((4 * v) / 100);
       const drive = get("ac")?.p[1] || 0;
@@ -102,81 +49,7 @@ export function simulate(state) {
       };
     }
   }
-  if (source && optics.length > 2) warnings.push("Use at most two powered optical elements.");
-  if (source && optics.length) {
-    const [a, b] = optics,
-      u = (a.x - source.x) / 6,
-      F = f(a);
-    if (optics.some((optic) => optic.rotation % 180)) warnings.push("Keep the optical axis horizontal.");
-    if (u <= 0 || Math.abs(a.y - source.y) > 24) warnings.push("Place the object left of the optic on its axis.");
-    else if (Math.abs(u - F) < 1e-7) warnings.push("Parallel rays · image at infinity.");
-    else {
-      const v = 1 / (1 / F - 1 / u),
-        mirror = ["cm", "vm"].includes(a.type);
-      let X = a.x + 6 * v * (mirror ? -1 : 1),
-        M = -v / u;
-      const h = (source.p[0] || 5) * 6;
-      out[a.id] = { "u (cm)": u, "v (cm)": v, Magnification: M, "f (cm)": F };
-      const points = [a.y - h, a.y];
-      for (const y of points) line(source.x, source.y - h, a.x, y);
-      let last = a;
-      if (b && !mirror) {
-        const d = dist(a, b),
-          s = d - v;
-        if (Math.abs(a.y - b.y) > 24) warnings.push("Align the optical elements.");
-        if (b.type === "vm") {
-          out[b.id] = { "Mirror to image (cm)": -s, "Return error (cm)": -s + 2 * f(b) };
-        }
-        if (Math.abs(s) < 1e-8 || Math.abs(s - f(b)) < 1e-8) warnings.push("Change the lens separation.");
-        else {
-          const v2 = 1 / (1 / f(b) - 1 / s);
-          for (let i = 0; i < 2; i++) {
-            const y = points[i] + ((a.y - M * h - points[i]) * d) / v;
-            line(a.x, points[i], b.x, y);
-            points[i] = y;
-          }
-          last = b;
-          M *= -v2 / s;
-          X = b.x + 6 * v2 * (b.type === "vm" ? -1 : 1);
-          out[b.id] = { ...out[b.id], "v₂ (cm)": v2, "u₂ (cm)": s, "F pair (cm)": (F * f(b)) / (F + f(b) - d) };
-        }
-      }
-      const direction=["cm","vm"].includes(last.type)?-1:1;
-      const virtual=(X-last.x)*direction<0;
-      for (const y of points){
-        line(last.x,y,X,a.y-h*M,"#cc5c14",virtual);
-        if(virtual){
-          const length=direction*300;
-          line(last.x,y,last.x+length,y+(a.y-h*M-y)*length/(X-last.x));
-        }
-      }
-      if (screen) {
-        const real = (X - last.x) * (["cm", "vm"].includes(last.type) ? -1 : 1) > 0;
-        out[screen.id] = real
-          ? { "Focus error (cm)": (screen.x - X) / 6, "Image height (cm)": (M * h) / 6 }
-          : { "Virtual image": 1 };
-        if (Math.abs(screen.y - a.y) > 30) warnings.push("Move the screen onto the axis.");
-      }
-      if (liquid && get("plane")) {
-        lines.length=0;
-        const [l, s] = get("spher")?.p || [3, 0.375],
-          R = (l * l) / (0.6 * s) + s / 20;
-        const target = mirror ? (2 * F) / liquid.p[0] : 1 / (1 / F - (liquid.p[0] - 1) / R);
-        // Show the rays travelling towards and back from the reflecting assembly.
-        for(const sign of [-1,1]){
-          const y=a.y+sign*26;
-          line(source.x,source.y,a.x,y);
-          line(a.x,y,source.x,source.y+sign*(u-target)*4,"#11847b");
-        }
-        out[liquid.id] = {
-          "Air (cm)": mirror ? 2 * F : F,
-          "Liquid (cm)": target,
-          "Return error (cm)": u - target,
-          Index: liquid.p[0],
-        };
-      }
-    }
-  }
+  const optics=simulateOptics(state,out,warnings,lines);
   measurements(parts,out);
   for (const data of Object.values(out))
     for (const k in data) {
@@ -185,7 +58,7 @@ export function simulate(state) {
         warnings.push("Singular setting · vary separation or range.");
       } else if (Math.abs(data[k]) < 1e-9) data[k] = 0;
     }
-  return { out, warnings: [...new Set(warnings)], lines,flow };
+  return { out, warnings: [...new Set(warnings)], lines,flow,optics };
 }
 
 // Match connectivity, allowing any wire routing within an equipotential node.
@@ -199,6 +72,8 @@ export function check(state, l, result, plan=connections(state,l)) {
       return "Use AC supply for AC measurements.";
     if ([0, 6].includes(mode) && !state.parts.some((a) => ["dc", "battery", "cell"].includes(a.type)))
       return "Add DC supply";
+    if(mode===5)return "Use a voltage, current, resistance or continuity range for the resistor.";
+    if(plan.missing.length||plan.wrong.length||plan.needed.length)return wireMessage(state,plan);
     const data = result.out[meter.id];
     if (data.OL || (!Object.values(data).some(Boolean) && mode !== 4))
       return "Connect both probes. Use parallel for voltage and series for current.";
@@ -213,6 +88,29 @@ export function check(state, l, result, plan=connections(state,l)) {
   if(l.kind==="rho"&&used[1].p[0])return "Close the plug key to measure current.";
   if(l.kind==="iv"&&used[4].p[0])return "Use a working diode for the I–V curve.";
   const read = (i, k) => result.out[used[i].id]?.[k];
+  if(used.some(a=>["dc","ac","battery"].includes(a.type)&&a.p[0]===0))return "Set the supply above zero for a measurement.";
+  if(l.kind==="iv"&&used[1].p[0])return "Close the plug key to measure current.";
+  if(l.kind==="half"){
+    const [dc,box,gal,shunt,key]=used;
+    if(!key.p[0]){
+      const previous=state.rows.findLast(row=>row["Initial θ"]>0);
+      if(!previous)return "Open the shunt key and record the initial deflection first.";
+      if(previous["Resistance box · set Resistance (Ω)"]!==box.p[0]||previous["DC supply · set Voltage (V)"]!==dc.p[0]||previous["Galvanometer · set Coil R (Ω)"]!==gal.p[0]||previous["Galvanometer · set µA / division"]!==gal.p[1])return "Keep the same supply, box and coil. Reopen the key and record a new initial deflection.";
+      if(shunt.p[0]>=box.p[0])return "Use a shunt smaller than the series resistance.";
+    }
+  }
+  if(l.instrument==="balance"&&Math.abs(read(0,"Imbalance (g)"))>0.051)return "Adjust the counterweight until the beam is level.";
+  if(l.instrument==="fork"&&read(0,"Amplitude")<.9)return "Tune the fork and wire length for maximum amplitude.";
+  if(l.instrument==="caliperBody"&&read(0,"Diameter (mm)")<=0)return "Set a positive opening for the sample.";
+  if((l.id===11||l.id===9)&&used[2].parked)return "Focus the first image and insert the second element.";
+  if(l.id===11&&!(read(2,"u₂ (cm)")>0&&read(2,"v₂ (cm)")>0))return "Insert the concave lens before the first image and refocus.";
+  if(l.id===11){
+    const {mark,firstX,secondary,screen}=result.optics;
+    const x1=mark??firstX;
+    if(!(secondary.x<x1 && x1<screen.x))return "Keep the concave lens before I₁ and focus the screen beyond I₁.";
+  }
+  if(l.id===9&&!(read(2,"Mirror to image (cm)")>0))return "Place the mirror between the convex lens and its original image.";
+  if(l.id===1&&used[1].type==="wire"&&(used[1].p[1]!==used[6].p[0]||used[1].p[0]!==used[7].p[0]))return "Match gauge and scale to the wire dimensions.";
   if(l.kind==="bridge"){
     const X=used[1].type==="wire"?read(1,"R (Ω)"):used[1].p[0],Y=used[5]?.type==="r"?used[5].p[0]:null;
     const R=Y==null?X:l.nets.includes("1b5a")?X+Y:X*Y/(X+Y);
@@ -228,10 +126,11 @@ export function check(state, l, result, plan=connections(state,l)) {
     return "Tune wire length until vibration peaks.";
   for (const a of used) {
     const data = result.out[a.id];
+    if (a.type==="slab"&&Math.abs(data?.["Focus error (cm)"])>.015)return "Adjust the microscope to within 0.01 cm of focus.";
     if (Math.abs(data?.["Focus error (cm)"]) > 0.5 && !l.kit.includes("vm"))
       return "Adjust focus until error is within 0.5 cm.";
     if (Math.abs(data?.["Return error (cm)"]) > 0.5) return "Adjust the object or mirror for coincidence.";
-    if (data?.["Virtual image"] && !l.kit.includes("vm"))
+    if (data?.["Virtual image"] && !l.kit.includes("vm")&&l.kind!=="image")
       return "A virtual image cannot be projected. Move the object.";
   }
   return "";

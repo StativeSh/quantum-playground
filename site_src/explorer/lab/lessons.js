@@ -12,27 +12,27 @@ const balance = "Slide the jockey until G reads zero. Change the box and repeat.
 const nullLaw = "X = R l/(100 − l) at balance";
 const nullQ = "Why is a balance near 50 cm preferable?";
 lesson(
-  "Resistivity of a wire",
+  "Resistivity of two wires by V–I graph",
   "dc key amp rheo wire volt gauge scale",
   vi,
-  "Close the key. Measure diameter and length, then vary the rheostat. Plot V against I for two or three wires, starting a new table for each.",
+  "Close the key. Measure each wire’s diameter and length. Vary the rheostat and plot voltage against current. Notebook groups the two wires automatically.",
   "ρ = slope × πd²/(4L)",
   "Why measure diameter at several points?",
   {},
   "rho",
 );
 lesson(
-  "Resistance by metre bridge",
-  "dc wire box gal bridge jockey",
+  "Wire resistance and resistivity by metre bridge",
+  "dc wire box gal bridge jockey gauge scale",
   bridge,
-  balance,
-  nullLaw,
+  balance+" Measure wire diameter and length, then calculate resistivity from the balanced resistance.",
+  nullLaw+" · ρ = Xπd²/(4L)",
   nullQ,
   { 1: [100, 0.5, 1.1], 2: [5.602254] },
   "bridge",
 );
 lesson(
-  "Series resistance",
+  "Series resistance by metre bridge",
   "dc r box gal bridge r jockey",
   bridge.replace("1b", "1b5a 5b"),
   balance + " Compare with the sum.",
@@ -42,7 +42,7 @@ lesson(
   "bridge",
 );
 lesson(
-  "Parallel resistance",
+  "Parallel resistance by metre bridge",
   "dc r box gal bridge r jockey",
   bridge.replace("1a", "1a5a").replace("1b", "1b5b"),
   balance + " Compare with reciprocal addition.",
@@ -52,13 +52,13 @@ lesson(
   "bridge",
 );
 lesson(
-  "Half deflection & figure of merit",
+  "Galvanometer resistance by half deflection",
   "dc box gal shunt key",
   "0a1a 1b2a3a 3b4a 4b2b0b",
   "Open the key and note θ. Close it and tune the shunt S until θ halves. Use a large series R.",
   "G = RS/(R − S), k = E/[(R + G)θ]",
   "Why use a high series resistance?",
-  { 1: [20000], 3: [50.125], 4: [1] },
+  { 1: [20000], 3: [49.875], 4: [1] },
   "half",
 );
 lesson(
@@ -90,30 +90,30 @@ lesson(
   "Why does the electromagnet pull twice per cycle?",
 );
 section = "B · Experiments";
-const focus = "Move the object along the axis. Move the screen to sharpen the image for several object positions.";
+const focus = "Slide the object along the rail. Bring the screen into focus, record u and v and repeat at three positions.";
 const lens = "1/f = 1/v + 1/u using real distance magnitudes";
 const imageQ = "When does the image become virtual?";
 lesson("Concave mirror focal length", "candle cm screen bench", "", focus, lens, imageQ);
 lesson(
-  "Convex mirror with a convex lens",
+  "Convex mirror focal length using a convex lens",
   "needle convex vm screen bench",
   "",
-  "Find the lens image without the mirror. Insert the mirror before that image and tune for return to the needle.",
+  "Lift the mirror and focus the needle image I₁ on the screen. Mark I₁, insert the mirror and slide it until the reflected spot returns to the needle. Repeat at another object distance.",
   "f = half the distance from mirror to original image at coincidence",
   "Why does a ray through the centre retrace its path?",
 );
 lesson("Convex lens focal length", "candle convex screen bench", "", focus + " Plot v against u.", lens, imageQ);
 lesson(
-  "Concave lens with a convex lens",
+  "Concave lens focal length using a convex lens",
   "candle convex concave screen bench",
   "",
-  "Find the first image, then insert the diverging lens before it. Refocus the screen.",
-  "1/f₂ = 1/v₂ − 1/u₂ for virtual object distance u₂",
+  "Lift the concave lens and focus the screen. Mark I₁. Insert the concave lens before I₁ and refocus on I₂. Measure u₂ and v₂ to the right of the concave lens.",
+  "1/f₂ = 1/v₂ − 1/u₂, where u₂ = L₂I₁ and v₂ = L₂I₂",
   imageQ,
 );
-const prism = "Vary incidence, trace the emergent ray and locate the minimum deviation. Avoid grazing incidence.";
+const prism = "Trace the rays at several angles of incidence. Plot δ against i and bracket the lowest point. At minimum deviation, i = e.";
 lesson(
-  "Minimum deviation of a prism",
+  "Prism minimum deviation by i–δ graph",
   "ray prism board pins pro",
   "",
   prism,
@@ -145,10 +145,10 @@ lesson(
   "Why use the plane mirror as reference?",
 );
 lesson(
-  "PN junction I–V curve",
+  "PN junction I–V curve in forward and reverse bias",
   "dc key amp rheo diode volt",
   vi,
-  "Increase supply gradually, then swap diode leads and repeat. Keep a series resistor.",
+  "Use mA for forward bias. Reverse the diode leads only, switch the current meter to µA and repeat. Keep a series resistor.",
   "I rises rapidly above the forward knee. Reverse leakage is small.",
   "Why use a microammeter in reverse bias?",
   { 0: [1], 3: [100] },
@@ -254,7 +254,7 @@ lesson(
   "Image nature and size",
   "candle convex screen bench",
   "",
-  focus + " Repeat with a concave mirror.",
+  focus + " Repeat with a concave mirror or bring the object inside F to inspect a virtual image.",
   "|m| = |v/u|",
   imageQ,
   {},
@@ -378,6 +378,8 @@ lesson("Step-up and step-down", ...transformer);
 
 // Keep the original Class XII indices stable for locally saved notebooks.
 for(const l of lessons)l.subject="Physics XII";
+// The alternate accessible bridge task asks only for resistance.
+lessons[40]={...lessons[40],title:"Resistance by metre bridge",kit:"dc wire box gal bridge jockey".split(" "),method:balance,theory:nullLaw};
 lessons.push(...courses);
 lessons.forEach((l,i)=>{
   l.id=i;
@@ -387,9 +389,28 @@ lessons.forEach((l,i)=>{
   l.difficulty=l.section.includes("Projects")||l.kit.length>=7?"Advanced":l.kit.length<=3?"Starter":"Intermediate";
 });
 export function layout(l) {
+  // Keep contacts and meter faces in reach. The bridge follows its circuit
+  // diagram, with the null detector between the two resistance arms.
+  const benchLayouts={
+    bridge:[[375,101],[177,246],[596,246],[386,273],[384,459],[178,400],[104,510],[680,459]],
+    half:[[129,125],[399,125],[653,211],[371,389],[625,422]],
+    lights:[[108,178],[326,111],[502,111],[681,111],[502,281],[681,281],[502,456],[681,456]],
+  };
+  const arranged=benchLayouts[l.id===19?"lights":l.kind];
   const parts = l.kit.map((type, i) => {
-    const a = item(type, i, 115 + (i % 4) * 187, 125 + Math.floor(i / 4) * 190);
+    const a = item(l.kind==="iv"&&type==="amp"?"milli":type, i, 115 + (i % 4) * 187, 125 + Math.floor(i / 4) * 190);
     l.settings[i]?.forEach((v, j) => (a.p[j] = v));
+    if(arranged){
+       [a.x,a.y]=arranged[i];
+       if(l.kind==="bridge"){
+          if(type==="dc"||type==="wire")a.positiveLeft=true;
+          if(type==="jockey") [a.x,a.y]=[594,430];
+          if(type==="scale") [a.x,a.y]=[125,460];
+          if(type==="gauge") [a.x,a.y]=[103,109];
+          if(i===5&&type==="r") [a.x,a.y]=[119,420];
+       }
+       return a;
+    }
     if(l.instrument){
       const cols=Math.min(3,l.kit.length);
       a.x=400+(i%cols-(cols-1)/2)*218;
@@ -435,10 +456,16 @@ export function layout(l) {
         a.x = 105 + i * 138;
         a.y = 425;
       }
-      if (type === "cm" && l.kit.includes("screen")) a.p[0] = 16;
+      if (type === "cm" && l.kit.includes("screen")){a.x=380;a.p[0] = 16;}
+      if(type==="bench"){a.x=400;a.y=355;}
+      if(type==="screen"&&l.kit.includes("vm"))a.x=560;
+      if(type==="prism"||type==="hollow"||type==="slab"&&l.kit.includes("ray"))a.x=385;
+      if(type==="ray")a.x=110;
+      if(l.kit.includes("ray")&&["board","pins","pro","liquid"].includes(type)){
+         a.x=({board:114,pins:276,pro:443,liquid:160})[type];a.y=452;
+      }
       if (type === "screen" && l.kit.includes("cm")) {
-        a.x = 160;
-        a.y = 265;
+        a.x = 239;
       }
       if (type === "screen" && l.kit.includes("concave")) a.x = 620;
       if (type === "vm") {

@@ -29,29 +29,43 @@ A physics and maths playground in Python: simulations, symbolic mechanics and Ju
 | ![Mandelbrot set](docs/images/mandelbrot.png) | ![Domain colouring](docs/images/domain-coloring.png) |
 | Mandelbrot set | Domain colouring and the argument principle |
 
-## CBSE Class XII Physics Lab
+## CBSE Science Lab · Classes XI and XII
 
-Open **CBSE Physics Lab** from the site navigation, or serve the source locally with
-`python -m http.server 3000 --directory site_src` and visit
-[the lab](http://localhost:3000/explorer/lab/).
+[Open the lab](https://stativesh.github.io/quantum-playground/explorer/lab/) or jump to
+[the nine starred Class XII practicals](https://stativesh.github.io/quantum-playground/explorer/lab/#starred).
+For local development run `python -m http.server 3000 --directory site_src` and visit
+[the lab on localhost](http://localhost:3000/explorer/lab/).
 
-- **Free lab** keeps your current apparatus. Choose **Start with a blank bench** to clear it.
-  Add equipment from the shelf, drag it or use the arrow keys, and select two terminals to wire them.
-  Select a lead to remove it. Select an instrument for its controls and readings.
-- **Guide mode** checks the apparatus and connections. Choose **Experiments** to start a new
-  practical, **Assembly reference** for the connections or **Show setup** for a worked arrangement.
-  The first visit opens the resistivity example. Adjust the rheostat and record several readings.
-- **Notebook** plots recorded columns, fits a straight line to at least three distinct settings,
-  and exports the full table as CSV. Print the setup and summary columns for a paper record.
-  **Save** stores a snapshot, including the observations and notes, in the current browser profile.
+- **Guide mode** offers 118 experiments, activities and projects across physics and chemistry.
+  Choose **Experiments** to browse them. Starred practicals open with a working setup on the
+  first visit. Use **Build from scratch** to assemble your own or **Show setup** to see an example.
+  Progress depends on the settings you vary and the readings you collect.
+- **Free lab** keeps the current apparatus. Drag equipment, connect two terminals, turn a
+  supply on, drag the voltage knob or slide a contact. Select a lead to remove it. Use **3D**
+  for the same bench with a movable camera on devices with WebGL 2.
+- **Measurements** can include finite scale divisions, zero error and small reading variations.
+  Turn these on in **Bench settings**. Press `M` for the magnifying glass and `[` or `]` to
+  change its power. Select a meter to practise reading the scale and applying zero correction.
+- **Ray diagram** lets you adjust the optical bench. For the convex mirror and concave lens
+  practicals, lift the second element, focus the first image, mark I₁ and insert the element.
+  Use **Notebook** to plot readings, estimate focal length or minimum deviation and export
+  a CSV or print a PDF record.
+- **Exam** offers timed, automatically scored Class XII physics practice. Marks are estimates.
+  The tutor uses local rules and a small intent classifier, with optional on-device language
+  model support in compatible browsers. Tutor and setup hints are disabled during the exam.
+- **Classroom** can exchange assignments and records as files, review work and export marks.
+  Share a bench between tabs or pair devices with WebRTC when the network supports a direct
+  connection. There is no relay or account service. Notes, drafts, stars and saved work use
+  local browser storage. Export important records before clearing site data.
 
-The [2026–27 CBSE Physics syllabus](https://cbseacademic.nic.in/web_material/CurriculumMain27/SecPart2/Physics_SecP2_2026-27.pdf)
-is the basis for the catalogue. Both choices of each alternative have separate entries.
-This is a teaching simulation. The electrical solver models steady DC or a single AC frequency,
-with piecewise-linear diodes for DC. The optics bench models horizontal, paraxial imaging with
-up to two powered elements. Some accessories are represented by settings on the main instrument,
-such as the jockey position on the metre bridge. Other supports are for arranging the setup.
-A guide check confirms a supported arrangement. It does not certify a student's conclusion.
+The catalogue draws on the 2026–27 CBSE syllabuses for
+[Physics](https://cbseacademic.nic.in/web_material/CurriculumMain27/SecPart2/Physics_SecP2_2026-27.pdf) and
+[Chemistry](https://cbseacademic.nic.in/web_material/CurriculumMain27/SecPart2/Chemistry_SecP2_2026-27.pdf).
+Physics includes separate entries for alternative practicals. Chemistry uses selected
+numerical teaching models. The electrical solver handles steady DC or a single AC frequency
+and piecewise-linear DC diodes. The optical bench uses paraxial imaging with up to two
+powered elements, Snell's law for prisms and slabs, and single-slit far-field diffraction.
+Guide checks validate supported setups. Students should interpret their own observations.
 
 ## Quick start
 

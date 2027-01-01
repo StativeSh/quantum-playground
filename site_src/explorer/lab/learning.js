@@ -63,7 +63,9 @@ function signature(l,state,row){
  const find=t=>parts.find(a=>a.type===t);
  if(l.kind==="rho"||l.id===38)return [find("rheo")?.p[0],find("dc")?.p[0]].join("/");
  if(l.kind==="bridge")return String(find("box")?.p[0]);
- if(l.kind==="iv")return [find("dc")?.p[0],Math.sign(row["Diode voltage (V)"])].join("/");
+ if(l.kind==="convertV")return String(find("dc")?.p[0]);
+ if(l.kind==="convertA")return [find("dc")?.p[0],find("rheo")?.p[0]].join("/");
+ if(l.kind==="iv")return [find("dc")?.p[0],Math.sign(row["PN diode · V (V)"]??row["Diode voltage (V)"])].join("/");
  if(l.kind==="half")return row["Initial θ"]?"initial":row["G at half (Ω)"]?"half":"adjusting";
  if(l.kind==="test")return row["Conduction (1=yes)"]?"pass":"block";
  if(l.kind==="pair")return (row["Measured R (Ω)"]>Math.max(...parts.filter(a=>a.type==="r").map(a=>a.p[0])))?"series":"parallel";
@@ -72,16 +74,23 @@ function signature(l,state,row){
  if(l.instrument){
    const driver=find(l.instrument);
    const first=l.axes?.[0]??Object.keys(row)[0];
+   if(l.kind==="kinetics"&&first!=="Temperature (°C)")return String(driver.p[0]);
    if(["thermometer","burette"].some(t=>l.kit.includes(t))&&["kinetics","neutral","acidbase","redox","crystal"].includes(l.kind))
-     return String(row[first]);
+     return String(find(l.kit.includes("burette")?"burette":"thermometer").p[0]);
    if(["functional","salt","food","element","ph","sample","caliperBody","glasswork","weigh","yield","balance","hydration","emulsion","sol"].includes(l.kind))
      return JSON.stringify([driver.p,...parts.filter(a=>["vernier","gauge"].includes(a.type)).map(a=>a.p)]);
    return String(row[first]);
  }
  if(l.id===19)return parts.filter(a=>a.type==="switch").map(a=>a.p[0]).join("");
  if([8,10,28].includes(l.id))return String(row["u (cm)"]);
+ if(l.id===9)return String(find("convex").x-find("needle").x);
+ if(l.id===11)return String(find("concave").x-find("convex").x)+"/"+(find("convex").x-find("candle").x);
+ if(l.id===12||l.id===34)return String(find(l.id===12?"prism":"hollow").p[0]);
+ if(l.id===27)return [find("laser").p[0],find("slit").p[0],find("screen").x-find("slit").x].join("/");
+ if(l.id===29)return parts.filter(p=>p.type==="convex").map(a=>[a.x,a.p[0]].join("/")).join("/");
  if(l.id===21)return String(find("pot").p[0]);
- if([5,6,7,12,16,30,33,34,35,38,45].includes(l.id))return String(Object.values(row)[0]);
+ if([7,30,33,35,45].includes(l.id))return String(Object.values(row)[0]);
+ if(l.id===26)return String(find("slab").p[0]);
  if(l.id===13)return String(find("slab").p[2]);
  if(l.id===14||l.id===15||l.id===32)return String(find("liquid").p[0]);
  if(l.id===25||l.id===31)return [row["Distance (cm)"],row["Lamp (W)"]].join("/");
@@ -114,6 +123,9 @@ export function progress(l,state){
    hint="Record three supply settings in each bias direction. Reverse the diode only.";
  }else if(l.kind==="test")hint="Record both conducting and blocking behaviour.";
  else if(l.kind==="pair")hint="Record one series and one parallel arrangement.";
+ else if(l.id===9)hint="Change the needle position for the second trial. Find the new I₁ before measuring again.";
+ else if(l.id===11)hint="Change the lens separation and refocus for a second reading.";
+ else if(l.id===12)hint="For a 60° glass prism try 35°, 40°, 45°, 49°, 55° and 60°. Look for the turn in the curve.";
  else if(l.kind==="bridge")hint="Change the known resistance and find a fresh null for each reading.";
  return {count:Math.min(need,count),need,ready:count>=need,hint:hint||"Change an experimental setting between readings."};
 }

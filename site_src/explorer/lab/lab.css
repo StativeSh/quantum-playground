@@ -701,7 +701,7 @@ a {
 /* Bench materials, overlays and responsive controls */
 [hidden]{display:none!important}
 button:focus-visible,summary:focus-visible{outline:3px solid var(--accent-2);outline-offset:2px}
-#stage.wood{background:linear-gradient(105deg,#fff7df24,#ffedc712),var(--maple) center/1024px 640px;box-shadow:inset 0 1px 14px #482e1025}
+#stage.wood{background:linear-gradient(105deg,#fff7df24,#ffedc712),var(--maple) center/1024px 640px;box-shadow:inset 0 1px 0 #ffefd4, inset 0 -4px 0 #75452860,inset 0 -6px 0 #fff3d15a,inset 0 2px 24px #47240e38}
 .wood .partName{fill:#392811;paint-order:stroke;stroke:#f9e1bed4;stroke-width:3px;stroke-linejoin:round}
 #stage #tip{box-shadow:0 2px 9px #382a1112}
 #stage #tools,#stage #zoom{box-shadow:0 2px 12px #3022131a}
@@ -858,3 +858,66 @@ body.maximised #stage{flex:1}
 .spacePin.lit{box-shadow:0 0 0 5px #039d8baa}
 @media(max-width:680px){.spaceName{font-size:9px;padding:3px}.spacePin{width:17px;height:17px;font-size:10px}}
 
+
+.titleLine{display:flex;align-items:center;gap:7px}
+.lessonCard{position:relative;display:flex}
+#content .lessonCard .entry{width:100%;height:100%;padding:13px 36px 13px 12px}
+button.star,#content button.star{margin:0;padding:6px;border:0;background:none;box-shadow:none;color:var(--muted);flex-shrink:0}
+button.star svg{fill:none}
+button.star[aria-pressed="true"],#content button.star[aria-pressed="true"]{color:#ac6700}
+button.star[aria-pressed="true"] svg{fill:#ffbe32}
+button.star:hover,#content button.star:hover{background:#ffe2994d}
+#content .lessonCard .star{position:absolute;right:5px;top:6px}
+#starred span{color:#c47a00;font-size:16px;line-height:1}
+#catalogue{margin-top:13px}
+#catalogue .cardGrid .entry small{letter-spacing:.8px}
+@media(prefers-color-scheme:dark){button.star[aria-pressed="true"],#content button.star[aria-pressed="true"],#starred span{color:#ffd15c}}
+
+
+/* The SVG loupe follows the true workbench coordinates, including scrolling. */
+#magnifyingGlass{--diameter:240px;position:absolute;left:0;top:0;z-index:2;pointer-events:none;isolation:isolate;
+ width:var(--diameter);height:var(--diameter);box-sizing:content-box;padding:7px;border-radius:50%;
+ background:linear-gradient(137deg,#26333b 3%,#edf4f6 14%,#506771 30%,#142a32 62%,#b6c3c2 81%,#162428 92%);
+ box-shadow:0 0 0 1.5px #263039,0 10px 25px #29150b61}
+#magnifyingGlass .lens{height:100%;width:100%;border-radius:50%;position:relative;background-color:var(--surface);overflow:hidden}
+#magnifyingGlass .lens::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 2px #12252c,inset 6px 5px 20px #21180f38,inset -3px -4px 12px #ffffff45;
+ background:linear-gradient(128deg,#ffffff4e 4%,transparent 38%,transparent 76%,#f1ffff35 92%)}
+#magnifyingGlass .lens svg,#magnifyingGlass .lens canvas{height:100%;width:100%;display:block}
+#magnifyingGlass .lens b{position:absolute;bottom:8%;left:50%;transform:translateX(-50%);border-radius:14px;background:#142634e8;color:white;padding:2px 9px;font-size:12px}
+#magnifyingGlass::before{content:"";position:absolute;left:84%;top:84%;transform-origin:left center;transform:rotate(45deg);height:21px;width:64px;border-radius:5px 11px 11px 5px;z-index:-1;background:linear-gradient(90deg,#adb8bd 0 16%,#524134 17% 21%,transparent 21%),linear-gradient(#0b151c,#4c6072 34%,#16262f 68%,#0c1b25);box-shadow:3px 5px 8px #2f160c4e}
+#magnifyingGlass.leftHandle::before{left:16%;transform:rotate(135deg)}
+#tools #loupe.active{background:var(--tint);color:var(--accent)}
+#stage{overflow:hidden}
+#stage.magnifying .spaceLabels{opacity:.45}
+#bench [data-control]:hover { filter:brightness(1.18) drop-shadow(0 1px 2px #022c29aa); }
+#items [data-control]{pointer-events:none}
+#bench .partName{pointer-events:none}
+
+#lightStrip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;justify-content:space-between;padding:9px 14px;border-top:1px solid var(--grid)}
+#opticStatus{color:var(--accent);font-weight:650;font-size:13px;font-variant-numeric:tabular-nums}
+.opticActions,#lightActions{display:flex;flex-wrap:wrap;gap:5px}
+.opticActions button{font-size:12px;padding:7px 11px}
+dialog.lightDetail{width:min(1150px,96vw)}
+.lightLayout{display:grid;grid-template-columns:minmax(0,1fr) 255px;gap:22px;align-items:start}
+#opticalGraph{background:#102032;border-radius:12px;overflow:hidden;aspect-ratio:800/360}
+#opticalGraph svg{display:block;width:100%}
+#lightControls label{margin:0 0 17px;display:block}
+#lightControls label span{display:flex;justify-content:space-between;gap:4px}
+#lightControls input{width:100%;margin-top:9px}
+#lightControls output{color:var(--accent);font-weight:700}
+#lightMetrics{display:flex;flex-wrap:wrap;background:var(--surface);border:1px solid var(--grid);border-radius:10px;margin:12px 0;padding:12px 18px;gap:10px}
+#lightMetrics span{flex:1;color:var(--muted);font-size:13px}
+#lightMetrics b{display:block;color:var(--fg);font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#lightMessage{font-size:15px;font-weight:700;color:var(--accent);margin:14px 0 5px}
+#lightMessage.problem{color:var(--fg)}
+#lightHelp{color:var(--muted);font-size:13px}
+#content #lightActions button{flex:1 0 43%;margin:0}
+@media(max-width:850px){.lightLayout{grid-template-columns:1fr} #lightControls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
+.instrumentReading .meterPractice,.instrumentReading .instrumentFace{display:block;margin:auto;width:min(100%,434px)}
+.instrumentReading .instrumentFace{width:100%}
+.instrumentReading #content>p{margin:12px 0;color:var(--fg)}
+.readLine{display:flex;align-items:flex-end;gap:12px}
+.readLine label{flex:1;margin:0}
+#content .readLine button{margin:0}
+#content #readResult{font-weight:650;color:var(--accent)}
+#content #graphPresets button{margin:0 6px 4px 0;font-size:12px}

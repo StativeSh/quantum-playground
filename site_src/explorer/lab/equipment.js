@@ -3,6 +3,7 @@ import "./chemistry.js";
 import {stations} from "./stations.js";
 // Settings are [label, default, minimum, maximum, increment, optional names].
 export const gear = {};
+export const nameOf = type => gear[type].name;
 export const choice = (label, ...names) => [label, 0, 0, names.length - 1, 1, names];
 const ohms = ["Resistance (Ω)", 10, 0.01, 100000, 0.01];
 const volts = ["Voltage (V)", 6, 0, 30, 0.1];
@@ -22,6 +23,11 @@ function add(key, name, icon, ...settings) {
 add("dc", "DC supply", "power", volts, ["Internal R (Ω)", 0.1, 0.01, 10, 0.01]);
 add("key", "Plug key", "key", closed);
 add("amp", "Ammeter", "A", ["Range (A)", 2, 0.01, 20, 0.01]);
+add("milli","Milliammeter","A",["Range (mA)",50,1,500,1]);
+add("micro","Microammeter","A",["Range (µA)",1,0.1,500,0.1]);
+export const currentFactor=type=>type==="micro"?1e6:type==="milli"?1e3:1;
+export const isAmmeter=type=>["amp","milli","micro"].includes(type);
+export const currentUnit=type=>type==="micro"?"µA":type==="milli"?"mA":"A";
 add("volt", "Voltmeter", "V", ["Range (V)", 10, 0.1, 50, 0.1]);
 add("rheo", "Rheostat", "coil", ["Resistance (Ω)", 15, 0.1, 100, 0.1]);
 add("wire", "Resistance wire", "wire", length, diameter, ["Resistivity (µΩ m)", 1.1, 0.01, 2, 0.01]);
@@ -133,18 +139,20 @@ export function item(type, id, x, y) {
 
 // Describe what is adjustable and which accessories belong to a larger assembly.
 const instructions = {
-  dc: "Supply with adjustable EMF and internal resistance. Connect red to the positive side.",
-  ac: "Sinusoidal source. Voltage and current readings are RMS values.",
+  dc: "Click the red power switch. Drag the voltage knob up or down. Hold Shift while dragging for fine adjustment.",
+  ac: "Drag the knob to change RMS voltage. Use the red switch to turn the supply on and off.",
   key: "Open to disconnect the path. Close to let current flow.",
   amp: "Connect in series. Start with a high current range.",
+  milli:"A sensitive series meter for small currents. Use it in the forward bias experiment.",
+  micro:"Use this sensitive range for reverse leakage only. Switch back to a higher range before forward bias.",
   volt: "Connect across the component. Choose a range above the expected voltage.",
   rheo: "A sliding contact changes the series resistance and controls current.",
   wire: "Choose the material resistivity, diameter and measured length.",
   gal: "Zero indicates a balanced bridge. The scale extends to 30 divisions either way.",
-  box: "Choose a known comparison resistance in ohms.",
+  box: "Click each dial to increase one digit. Shift-click to turn back. Enter fractional ohms below.",
   bridge:
     "Fit the unknown and known resistors across the supply. Connect G between their junction and J. Slide the jockey here. The null detector has a 2 kΩ protection resistor.",
-  jockey: "Contact probe for the bridge wire. Select Metre bridge to slide the jockey.",
+  jockey: "Drag the probe on the metre bridge. Hold Shift for fine adjustments or use the control here.",
   shunt: "A low resistance bypass across the galvanometer protects the coil.",
   multi:
     "Use voltage mode in parallel or current mode in series. Remove supplies for diode, continuity and resistance tests.",
@@ -169,7 +177,14 @@ const instructions = {
   balls: "Set thread length and equilibrium separation to infer equal charges.",
   scope: "Set the focus depth to match the apparent depth through a slab.",
   spher: "Use the leg spacing and central sag to determine the radius of the lens.",
-  gauge: "Set the jaw spacing to match the wire and record its diameter.",
+  gauge: "Drag the thimble vertically to adjust the opening. Hold Shift for fine adjustment.",
+  vernier:"Drag the moving jaw to adjust the opening. The vernier resolves 0.1 mm.",
+  pro:"Read the incident angle against the normal to the glass.",
+  prism:"Set incidence, glass index and apex angle. Use Ray diagram to follow the normal at each face.",
+  convex:"Slide on the optical rail. Parallel rays converge at the far focus.",
+  concave:"A diverging lens spreads parallel rays. A converging incident beam can still form a real image.",
+  vm:"Place the mirror in the converging beam. Adjust it until the return rays retrace the incident paths.",
+  cm:"The reflecting side faces left. Keep the screen on the same side as the object.",
   scale: "Measure the length of the sample in centimetres.",
   graph: "Use Notebook to plot recorded readings and fit a straight line.",
   rod: "Select Inductor and change its core setting to Iron.",

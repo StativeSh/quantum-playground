@@ -1,9 +1,10 @@
+import {reflections} from "./finishes.js";
 import {addRoom} from "./room.js";
-import {isButton} from "./controls.js";
+import {isButton,startTurn} from "./controls.js";
 import * as T from "./vendor/three.module.min.js";
 import {makeKit,release} from "./models.js";
 import {action} from "./ui.js";
-import {nameOf} from "./equipment.js";
+import {nameOf,gear} from "./equipment.js";
 import {measured} from "./instruments.js";
 
 const V=(...args)=>new T.Vector3(...args);
@@ -23,9 +24,10 @@ export function createSpace(host,tile,api){
  const labels=document.createElement("div");labels.className="spaceLabels";
  host.replaceChildren(canvas,labels);
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,5,4500);
- const kit=makeKit(),models=new Map(),pins=new Map(),links=new T.Group();
- const sky=new T.HemisphereLight(0xfffbf4,0xb0a79f,1.9);
- const sun=new T.DirectionalLight(0xfff7e8,2.25);sun.position.set(-370,850,-410);
+ scene.environment=reflections();scene.environmentIntensity=.64;
+ const kit=makeKit(tile),models=new Map(),pins=new Map(),links=new T.Group();
+ const sky=new T.HemisphereLight(0xfffbf4,0xb0a79f,1.35);
+ const sun=new T.DirectionalLight(0xfff7e8,1.95);sun.position.set(-370,850,-410);
  sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
  Object.assign(sun.shadow.camera,{left:-600,right:600,top:590,bottom:-530,near:80,far:1900});
  sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.00035;sun.shadow.normalBias=.9;
@@ -89,13 +91,51 @@ export function createSpace(host,tile,api){
  function reset(){
    theta=opticalAngle?-.47:-.16;tilt=opticalAngle?.93:.56;center.set(0,15,0);scale=1;aim();
  }
- function lead(u,v,i,flow,moving,ac,[c1,c2]){
+ const harness=new Map();
+ function lead(u,v,i,flow,moving,ac,points){
    if(!pins.has(u)||!pins.has(v))return;
    const a=pins.get(u),b=pins.get(v),p=a.point,q=b.point;
-   const curve=new T.CubicBezierCurve3(p,V(c1.x-400,p.y+27,c1.y-300),V(c2.x-400,q.y+27,c2.y-300),q);
+   // The sleeves lift each end off the board. Long leads sag until the
+   // rubber jacket is supported by the tabletop.
+   const span=p.distanceTo(q);
+   function drape(nodes){
+     return new T.CatmullRomCurve3(nodes.map(({x,y},j)=>{
+        const t=j/(nodes.length-1);
+        const h=p.y*(1-t)+q.y*t+12*Math.sin(Math.PI*t)-Math.min(48,span*.135)*Math.sin(Math.PI*t)**2;
+        return V(x-400,Math.max(3.4,h),y-300);
+     }));
+   }
+   let curve=drape(points);
    const color=a.negative&&b.negative?"#27384a":"#d83129";
    const wire=new T.Mesh(new T.TubeGeometry(curve,36,3.2,9),new T.MeshStandardMaterial({color,roughness:.42}));
    wire.userData.wire=i;wire.castShadow=true;links.add(wire);
+   const sleeves=[p,q].map(end=>{
+     const profile=[[4,0],[5.3,2],[5.3,7],[4.6,8],[5,9],[4.6,10],[4.9,11],[4.4,12],[3.45,16]];
+     const sleeve=new T.Mesh(new T.LatheGeometry(profile.map(pair=>new T.Vector2(...pair)),16),
+       new T.MeshStandardMaterial({color:a.negative&&b.negative?"#172332":"#af281d",roughness:.37}));
+     sleeve.castShadow=true;sleeve.userData.wire=i;sleeve.position.copy(end);
+     links.add(sleeve);return sleeve;
+   });
+   function boots(){
+     sleeves.forEach((sleeve,i)=>{
+       const tangent=curve.getTangent(i).multiplyScalar(i?-1:1);
+       sleeve.quaternion.setFromUnitVectors(V(0,1,0),tangent);
+     });
+   }
+   boots();
+   harness.set(i,nodes=>{
+     curve=drape(nodes);
+     // Keep GPU buffers and the picking mesh stable while the wire flexes.
+     const next=new T.TubeGeometry(curve,36,3.2,9);
+     for(const name of ["position","normal"]){
+        const target=wire.geometry.getAttribute(name);
+        target.array.set(next.getAttribute(name).array);
+        target.needsUpdate=true;
+     }
+     wire.geometry.computeBoundingSphere();
+     next.dispose();
+     boots();
+   });
    if(!moving||Math.abs(flow)<1e-7||reduced.matches)return;
    const count=Math.max(2,Math.round(curve.getLength()/39));
    const dots=new T.InstancedMesh(new T.SphereGeometry(3.9,7,6),new T.MeshBasicMaterial({color:"#fff4b7"}),count);
@@ -167,7 +207,7 @@ export function createSpace(host,tile,api){
       const ports=api.pins(a),keys=ports.map(p=>p.id);
       const parked=o?.secondary===a&&a.parked||a.type==="screen"&&o?.returning;
       const extra=o?.primary===a?o.polygon:a.type==="screen"?[o?.color,o?.width,a.x<o?.primary?.x]:a.type==="bench"?[o?.kind,a.x]:null;
-      const stamp=JSON.stringify([a.type,a.p,a.off,a.positiveLeft,a.rotation,data,extra,parked,a.id===selected,keys.includes(pending),keys.filter(p=>lit.includes(p))]);
+      const stamp=JSON.stringify([a.type,a.p,a.off,a.positiveLeft,a.rotation,["A","V","G"].includes(gear[a.type].icon)?null:data,extra,parked,a.id===selected,keys.includes(pending),keys.filter(p=>lit.includes(p))]);
       let model=models.get(a.id);
       if(model?.stamp!==stamp){
          if(model){model.label.remove();release(model.group)}
@@ -195,7 +235,7 @@ export function createSpace(host,tile,api){
    const changed=JSON.stringify([state.wires,[...pins.values()].map(p=>p.point),result.lines,result.flow,ac,flowing,routes,o?.axis,o?.kind]);
    if(changed!==previousLinks){
      for(const child of [...links.children]){release(child)}
-     animations=[];
+     animations=[];harness.clear();
      state.wires.forEach(([u,v],i)=>lead(u,v,i,result.flow[i]||0,flowing,ac,routes[i]));
      rays(result.lines,o);
      previousLinks=changed;linkAnimations=animations;
@@ -216,14 +256,17 @@ export function createSpace(host,tile,api){
  }
  function hit(){
     const targets=[...models.values()].map(item=>item.group);
-    for(const {object} of ray.intersectObjects([...targets,links],true)){
-      if(object.userData.wire!=null||object.userData.pin)return object.userData;
+    for(const {object,point} of ray.intersectObjects([...targets,links],true)){
+      if(object.userData.wire!=null||object.userData.pin)return {...object.userData,height:point.y};
       const control=object.userData.control;
       let obj=object;
       while(obj&&obj.userData.id==null)obj=obj.parent;
-      if(obj)return {id:obj.userData.id,control};
+      if(obj)return {id:obj.userData.id,control,height:point.y};
     }
     return {};
+ }
+ function atHeight(y){
+   return ray.ray.intersectPlane(new T.Plane(V(0,1,0),-y),V());
  }
  canvas.oncontextmenu=e=>e.preventDefault();
  canvas.onpointerdown=e=>{
@@ -232,12 +275,18 @@ export function createSpace(host,tile,api){
     if(!point)return;
     const hitTarget=hit(),target=e.button||e.shiftKey&&!hitTarget.control?{}:hitTarget;
     if(target.pin)return api.connect(target.pin);
-    if(target.wire!=null)return api.disconnect(target.wire);
+    if(target.wire!=null){
+       drag={...target,x:e.clientX,y:e.clientY,point:atHeight(target.height)};
+       canvas.setPointerCapture(e.pointerId);
+       return;
+    }
     if(target.id!=null)api.select(target.id);
     const start=api.selected();
     if(models.get(target.id)?.group.userData.parked)return;
-    if(isButton(target.control))return api.operate(start,target.control,e.shiftKey);
-    drag={...target,point,x:e.clientX,y:e.clientY,theta,tilt,start:start?structuredClone(start):null,center:center.clone(),pan:e.shiftKey||e.button===2};
+    const origin=target.control?atHeight(target.height):null;
+    const turn=origin&&startTurn(start,target.control,origin.x+400,origin.z+300,true);
+    if(isButton(target.control)&&!turn)return api.operate(start,target.control,e.shiftKey);
+    drag={...target,turn,origin,reverse:e.shiftKey,point,x:e.clientX,y:e.clientY,theta,tilt,start:start?structuredClone(start):null,center:center.clone(),pan:e.shiftKey||e.button===2};
     canvas.setPointerCapture(e.pointerId);
  };
  canvas.onpointermove=e=>{
@@ -246,7 +295,12 @@ export function createSpace(host,tile,api){
    if(!point)return;
    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
    if(!drag.moved&&Math.hypot(dx,dy)<(drag.control?1:3))return;
-   if(drag.id==null){
+   if(drag.wire!=null){
+     const p=atHeight(drag.height);
+     if(!p)return;
+     if(!drag.moved)api.pull(drag.wire,drag.point.x+400,drag.point.z+300);
+     api.pull(drag.wire,p.x+400,p.z+300);
+   }else if(drag.id==null){
      if(drag.pan){
        center.add(drag.point.clone().sub(point));
        center.x=clamp(center.x,-480,480);center.z=clamp(center.z,-350,350);
@@ -260,8 +314,11 @@ export function createSpace(host,tile,api){
      if(!a||a.id!==drag.id){drag=null;return}
      if(drag.control){
        const angle=drag.start.rotation*Math.PI/180;
-       const shift=(point.x-drag.point.x)*Math.cos(angle)+(point.z-drag.point.z)*Math.sin(angle);
-       api.adjust(a,drag.control,drag.start.p[0],shift,dy,e.shiftKey);
+       const pos=atHeight(drag.height);
+       if(!pos)return;
+       const shift=(pos.x-drag.origin.x)*Math.cos(angle)+(pos.z-drag.origin.z)*Math.sin(angle);
+       if(drag.turn)api.turn(a,drag.turn,pos.x+400,pos.z+300,dy,e.shiftKey);
+       else api.adjust(a,drag.control,drag.start.p[0],shift,dy,e.shiftKey);
      }else{
        a.x=clamp(Math.round(drag.start.x+point.x-drag.point.x),65,735);
        a.y=clamp(Math.round(drag.start.y+point.z-drag.point.z),64,535);
@@ -271,8 +328,14 @@ export function createSpace(host,tile,api){
    }
    drag.moved=true;
  };
- canvas.onpointerup=canvas.onpointercancel=()=>{
+ canvas.onpointerup=canvas.onpointercancel=e=>{
    if(!drag)return;
+   if(drag.wire!=null){
+      api.drop();
+      if(!drag.moved&&e.type==="pointerup")api.disconnect(drag.wire);
+      drag=null;return;
+   }
+   if(drag.turn?.place&&!drag.moved&&e.type==="pointerup")api.operate(api.selected(),drag.control,drag.reverse);
    if(!drag.moved&&drag.id==null)api.select(null);
    if(drag.id!=null)api.render();
    drag=null;
@@ -287,10 +350,25 @@ export function createSpace(host,tile,api){
  canvas.addEventListener("webglcontextlost",api.lost);
  resize();
  return {refresh,reset,redraw:invalidate,zoom(v){scale=v;aim()},
+   needle(id,angle){
+     const arm=models.get(id)?.group.userData.needle;
+     if(arm&&arm.rotation.y!==-angle*Math.PI/180){arm.rotation.y=-angle*Math.PI/180;invalidate()}
+   },
+   bend(index,nodes){
+     harness.get(index)?.(nodes);
+     renderer.shadowMap.needsUpdate=true;invalidate();
+   },
+   focus(id){
+     const model=models.get(id);
+     if(!model)return;
+     center.copy(model.group.position);center.y=22;
+     theta=model.group.rotation.y-.14;tilt=.46;
+     api.scale(2.5);aim();
+   },
    dispose(){
-    active=false;cancelAnimationFrame(frame);observer.disconnect();
+    api.drop();active=false;cancelAnimationFrame(frame);observer.disconnect();
     canvas.removeEventListener("webglcontextlost",api.lost);
-    release(scene);kit.dispose();renderer.dispose();renderer.forceContextLoss();host.replaceChildren();
+    scene.environment.dispose();release(scene);kit.dispose();renderer.dispose();renderer.forceContextLoss();host.replaceChildren();
    }
  };
 }

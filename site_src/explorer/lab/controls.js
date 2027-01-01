@@ -71,3 +71,72 @@ export function bands(ohms) {
     "#c99b44",
   ];
 }
+
+// Map a board point into the plane of an instrument, including after rotation.
+export function localControl(a, x, y) {
+  const angle = (a.rotation * Math.PI) / 180,
+    c = Math.cos(angle),
+    s = Math.sin(angle);
+  return { x: (x - a.x) * c + (y - a.y) * s, y: (y - a.y) * c - (x - a.x) * s };
+}
+export function startTurn(a, control, x, y, space = false) {
+  const decade = control?.startsWith("decade-");
+  if (!decade && !(control === "knob" && isSupply(a))) return null;
+  const place = decade ? +control.slice(7) : 0;
+  const cx = decade ? (decades.indexOf(place) - 2) * 20 : space ? 25 : 26;
+  const cy = decade ? (space ? 2 : 0) : space ? 14 : 16;
+  const p = localControl(a, x, y),
+    dx = p.x - cx,
+    dy = p.y - cy;
+  return {
+    cx,
+    cy,
+    place,
+    start: a.p[0],
+    angle: Math.atan2(dy, dx),
+    degrees: 0,
+    vertical: Math.hypot(dx, dy) < (decade ? 3 : 5),
+  };
+}
+export function turnKnob(a, turn, x, y, dy, fine) {
+  const { cx, cy, start, place } = turn;
+  if (turn.vertical) turn.degrees = -dy * (place ? 3 : 1.8);
+  else {
+    const p = localControl(a, x, y),
+      u = p.x - cx,
+      v = p.y - cy;
+    if (Math.hypot(u, v) < 2) return;
+    const angle = Math.atan2(v, u),
+      delta = angle - turn.angle;
+    turn.degrees += (Math.atan2(Math.sin(delta), Math.cos(delta)) * 180) / Math.PI;
+    turn.angle = angle;
+  }
+  const degrees = turn.degrees * (fine ? 0.1 : 1);
+  if (place) {
+    const old = digit(start, place);
+    const d = Math.max(0, Math.min(9, old + Math.round(degrees / 30)));
+    setValue(a, (start >= 100000 ? 0 : start) + (d - old) * place);
+  } else setValue(a, start + degrees / 9);
+}
+// A loose probe can be brought to the wire by its tip. Keep the handle
+// outside the scale and slide it along the local axis, even on a turned board.
+export function touchBridge(a, parts) {
+  if (a.type !== "jockey") return;
+  const r = ((a.rotation + 40) * Math.PI) / 180;
+  const x = a.x - 37 * Math.sin(r),
+    y = a.y + 37 * Math.cos(r);
+  for (const b of parts) {
+    if (b.type !== "bridge" && b.type !== "pot") continue;
+    const p = localControl(b, x, y);
+    if (Math.abs(p.x) > 54 || Math.abs(p.y - 6) > 13) continue;
+    const angle = (b.rotation * Math.PI) / 180;
+    const tx = Math.min(49.9, Math.max(-49.9, p.x));
+    const ax = a.x + Math.cos(angle) * (tx - p.x) - Math.sin(angle) * (6 - p.y);
+    const ay = a.y + Math.sin(angle) * (tx - p.x) + Math.cos(angle) * (6 - p.y);
+    if (ax < 65 || ax > 735 || ay < 64 || ay > 535) continue;
+    setValue(b, p.x + 50);
+    a.x = ax;
+    a.y = ay;
+    return b;
+  }
+}

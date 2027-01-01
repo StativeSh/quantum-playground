@@ -1,3 +1,4 @@
+import {meterAngle} from "./motion.js";
 import { gear,currentUnit } from "./equipment.js";
 import { fluidColour, observation } from "./chemistry.js";
 
@@ -7,7 +8,6 @@ export {defs} from "./drawing.js";
 
 function meter(a,value){
  const kind=gear[a.type].icon,gal=kind==="G",max=gal?30:a.p[0];
- const pct=Math.max(-1,Math.min(1,value/max)),ratio=gal?pct:2*pct-1;
  const n=gal?120:50;
  const arc=range(n+1,i=>{
     const angle=(2*i/n-1)*48;
@@ -24,7 +24,7 @@ function meter(a,value){
  box(-46,-31,92,59,"#0b1521",7)+box(-44,-29,88,55,"#f9f3da",5)+
  path("M-34.9 -9.45 A47 47 0 0 1 34.9 -9.45",dark,.6)+arc+marks+
  text(0,9,unit,13)+
- `<g transform="translate(0,22) rotate(${Math.max(-51,ratio*48)})">${path("M0 0V-44","#bc3828",1.2)}</g>`+
+ `<g class="meterNeedle" transform="translate(0 22) rotate(${meterAngle(a,value)})">${path("M1 0V-44","#37271d40",1.6)}${path("M0 3V-45","#ac3224",1.12)}</g>`+
  path("M-42 -26L23 -26L-35 20H-42Z","none",0,"#ffffff30")+
  disc(0,22,5,dark)+screw(0,22)+screw(-47,-31)+screw(47,-31)+text(0,35,gal?"µA / div · "+a.p[1]:"0 – "+max+" "+unit,6,"#e5e9e8");
 }
@@ -45,6 +45,7 @@ function supply(a){
  box(-42,on?21:8,15,5,"#ffb09670")+text(-34.5,20,on?"I":"O",9,"white"))+
  disc(-16,17,4,"#10212a")+disc(-16,17,2.7,on?"#64ffad":"#566162")+
  text(-2,20,a.type.toUpperCase(),8,"#ecf5fa")+
+ range(11,i=>`<g transform="translate(26 16) rotate(${i*27-135})">${box(-.45,-17,.9,i%5?1.4:2.6,"#e3e6dc",0)}</g>`)+
  action("knob",knob(26,16,14,v*9-135));
 }
 function resistanceBox(v){

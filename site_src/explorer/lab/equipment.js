@@ -139,8 +139,8 @@ export function item(type, id, x, y) {
 
 // Describe what is adjustable and which accessories belong to a larger assembly.
 const instructions = {
-  dc: "Click the red power switch. Drag the voltage knob up or down. Hold Shift while dragging for fine adjustment.",
-  ac: "Drag the knob to change RMS voltage. Use the red switch to turn the supply on and off.",
+  dc: "Turn the rim or drag the centre up and down. Hold Shift for fine control. The red switch toggles power.",
+  ac: "Turn the rim or drag the centre to change RMS voltage. Use the red switch to turn the supply on and off.",
   key: "Open to disconnect the path. Close to let current flow.",
   amp: "Connect in series. Start with a high current range.",
   milli:"A sensitive series meter for small currents. Use it in the forward bias experiment.",
@@ -149,10 +149,10 @@ const instructions = {
   rheo: "A sliding contact changes the series resistance and controls current.",
   wire: "Choose the material resistivity, diameter and measured length.",
   gal: "Zero indicates a balanced bridge. The scale extends to 30 divisions either way.",
-  box: "Click each dial to increase one digit. Shift-click to turn back. Enter fractional ohms below.",
+  box: "Turn a dial or click it to increase one digit. Shift-click to turn back. Enter fractional ohms below.",
   bridge:
     "Fit the unknown and known resistors across the supply. Connect G between their junction and J. Slide the jockey here. The null detector has a 2 kΩ protection resistor.",
-  jockey: "Drag the probe on the metre bridge. Hold Shift for fine adjustments or use the control here.",
+  jockey: "Drag the metal tip onto the bridge wire and slide it along the scale. Shift-drag the mounted slider for fine adjustment.",
   shunt: "A low resistance bypass across the galvanometer protects the coil.",
   multi:
     "Use voltage mode in parallel or current mode in series. Remove supplies for diode, continuity and resistance tests.",

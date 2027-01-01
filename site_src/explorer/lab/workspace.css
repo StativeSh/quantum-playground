@@ -73,7 +73,7 @@ textarea {
     color 0.14s,
     box-shadow 0.14s;
 }
-button:not(:disabled):active {
+button:not(:disabled):not(.spaceName, .spacePin):active {
   transform: translateY(1px);
 }
 button:focus-visible,

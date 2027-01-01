@@ -1,4 +1,4 @@
-// Flexible patch leads are cubic curves in board coordinates. Choose a short
+// At rest each patch lead follows a cubic in board coordinates. Choose a short
 // arc that clears the instruments. Both renderers and the loupe share it.
 export function route(a, b, parts) {
   const dx = b.x - a.x,

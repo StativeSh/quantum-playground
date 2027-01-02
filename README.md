@@ -45,9 +45,10 @@ For local development run `python -m http.server 3000 --directory site_src` and 
   Progress depends on the settings you vary and the readings you collect.
 - **[PN junction trainer](https://stativesh.github.io/quantum-playground/explorer/lab/#pn)** (starred practical 08)
   has a 3 V / 10 mA forward setup and a 30 V / 100 µA reverse setup. Turn the dial or
-  unplug the five leads and patch the sockets yourself. Both sockets of each DC output
-  pair accept separate leads. For forward bias you can connect V+ to one DC+ socket
-  and the other DC+ socket to A. Connect K to I+ and V−, then I− to DC−.
+  unplug the five leads and patch the sockets yourself. Each jack takes one plug.
+  V+ and V− each have a twin-socket adapter. For forward bias connect V+ to A and
+  V− to K. Connect DC+ to I+, I− to the spare V+ jack and the spare V− jack to DC−.
+  For reverse bias swap A and K. Each DC output pair also accepts separate leads.
   Record three settings per bias
   and use the separate graph scales in Notebook. The trainer models a silicon junction
   with a 1 MΩ leakage path and 250 Ω series protection. Select **3D** to orbit the assembled trainer

@@ -1,4 +1,4 @@
-import { physicalLead } from "./trainer-sockets.js";
+import { occupied } from "./trainer-sockets.js";
 import * as T from "./vendor/three.module.min.js";
 import { trainerPorts, patchCurve } from "./trainer-art.js";
 
@@ -97,6 +97,11 @@ export function buildTrainer(state, pending, kit) {
   }
   meter(220, 5, highV);
   meter(580, 2, highI);
+  for (const [x, color] of [[141.5, red], [299.5, black]]) {
+    box(x, 57, 319, 86, 5, 36, color);
+    box(x, 60, 319, 12, 1, 2, "#ffffff");
+    if (color === red) box(x, 60, 319, 2, 1, 12, "#ffffff");
+  }
   function lever(x, key, down, top, bottom) {
     label(x, 134, top, 11, down ? black : red, 60);
     label(x, 211, bottom, 11, down ? red : black, 60);
@@ -183,7 +188,7 @@ export function buildTrainer(state, pending, kit) {
       g.stroke();
     });
   }
-  const used = new Set(state.wires.slice(2).flatMap((_, i) => physicalLead(state, i + 2)));
+  const used = occupied(state);
   function socket(id, x, z, pos, name) {
     const color = pos ? red : black;
     const fitted = used.has(id);

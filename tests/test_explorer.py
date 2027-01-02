@@ -1653,7 +1653,7 @@ def test_lab_pn_trainer(browser):
     page.click("#undo")
     assert page.inner_text("#faultTitle") == "Short circuit"
     page.click("#undo")
-    for pin in "1b 2a 3b 4a 4b 0b 5a 4a 5b 4b".split():
+    for pin in "1b 2a 3b vPlusTap vMinusTap 0b 5a 4a 5b 4b".split():
         press(pin)
     assert page.is_enabled("#record")
     assert "5 fitted" in page.inner_text("#pnCount")
@@ -1664,7 +1664,7 @@ def test_lab_pn_trainer(browser):
             assert "Reverse bias" in page.inner_text("#guideFigure")
             assert page.is_hidden("#wireCheck")
             page.click("#pnClear")
-            for pin in "1b 2a 3b 4b 4a 0b 5a 4a 5b 4b".split():
+            for pin in "1b 2a 3b vMinusTap vPlusTap 0b 5a 4a 5b 4b".split():
                 press(pin)
             assert page.inner_text("#faultTitle") == "Reversed polarity"
             page.click("#coachLink")
@@ -1736,6 +1736,25 @@ def test_lab_pn_paired_outputs(browser):
         for key in keys:
             socket(key).click()
 
+    # The voltage probes occupy both diode terminals. Attempts to stack
+    # another plug in either direction must leave both cables untouched.
+    connect("5a", "4a", "5b", "4b")
+    original = (wire(2), wire(3))
+    connect("1b", "4a")
+    socket("4b").drag_to(socket("0b"))
+    socket("3b").drag_to(socket("5a"))
+    socket("5b").press("Enter")
+    assert page.inner_text("#pnCount") == "2 fitted"
+    assert (wire(2), wire(3)) == original
+    connect("1b", "2a", "3b", "vPlusTap")
+    assert page.inner_text("#faultTitle") == "One connection left"
+    page.locator("#pnList button:not(.connected)").click()
+    assert page.is_enabled("#record")
+    page.click("#pnClear")
+    connect("3b", "4a")
+    assert page.inner_text("#faultTitle") == "Leave room for the voltmeter"
+    page.click("#wireRepair")
+    assert page.inner_text("#pnCount") == "0 fitted"
     connect("sparePlus", "4a", "5b", "4b")
     assert page.is_hidden("#wireCheck")  # V+ is still floating
     page.click("#pnClear")
@@ -1753,7 +1772,7 @@ def test_lab_pn_paired_outputs(browser):
     assert wire(2) == second
     page.click("#undo")
     assert (wire(2), wire(3)) == (first, second)
-    connect("4b", "2a", "3b", "0b", "5b", "4b")
+    connect("4b", "5b", "3b", "0b", "vMinusTap", "2a")
     assert page.is_enabled("#record")
     assert page.locator("#pnList .connected").count() == 5
     assert float(page.locator("#values b").last.inner_text()) > 0
@@ -1761,7 +1780,7 @@ def test_lab_pn_paired_outputs(browser):
     # directions of the snap gesture and the reverse-bias layout.
     page.click("#pnR")
     page.click("#pnClear")
-    connect("1b", "2a", "3b", "4b", "5a", "4b")
+    connect("1b", "2a", "3b", "vPlusTap", "5a", "4b")
     socket("0b").drag_to(socket("4a"))
     original = wire(5)
     socket("5b").drag_to(socket("spareMinus"))
@@ -1848,18 +1867,28 @@ def test_lab_trainer_geometry_and_screen(browser):
       const {layout,lessons}=await import("./lessons.js");
       const {trainerSetup}=await import("./trainer.js");
       const {patchRoute}=await import("./trainer-3d.js");
-      const {fitLead,physicalLead}=await import("./trainer-sockets.js");
+      const {nodes}=await import("./circuit.js");
+      const {fitLead,physicalLead,occupied,restoreSockets}=await import("./trainer-sockets.js");
       const {cleanSnapshot}=await import("./transfer.js");
       const {simulate}=await import("./physics.js");
       const kit=makeKit(document.createElement("canvas"));
       const panels=[false,true].map(reverse=>{
         const s=trainerSetup({},reverse), board=kit.trainer(s,null);
-        const routes=s.wires.slice(2).map(([a,b])=>{
+        if (occupied(s).size!==10) throw Error("Stacked plugs");
+        const routes=s.wires.slice(2).map((_, i)=>{
+           const [a,b]=physicalLead(s,i+2);
            const path=patchRoute(a,b,board,reverse).route;
            return path[0].x===board.ports[a][0] && path.at(-1).y===board.ports[b][1];
         });
         const controls=board.targets.map(p=>p.id);
         release(board.part);
+        const legacy=trainerSetup({rows:[]},reverse,false);
+        const [hi,lo]=reverse?["4b","4a"]:["4a","4b"];
+        legacy.wires.push(["1b","2a"],["3b",hi],[lo,"0b"],["5a",hi],["5b",lo]);
+        if (restoreSockets(legacy) || occupied(legacy).size!==10) throw Error("Lost a saved lead");
+        const net=nodes(legacy);
+        if(net[hi]!==net["5a"] || net[lo]!==net["5b"] || net[hi]!==net["3b"] || net[lo]!==net["0b"])
+          throw Error("Changed saved circuit");
         const paired=trainerSetup({rows:[]},reverse,false);
         fitLead(paired,"5a","1b");
         fitLead(paired,"sparePlus",reverse?"4b":"4a");
@@ -1869,7 +1898,7 @@ def test_lab_trainer_geometry_and_screen(browser):
         if(paths[1][0].x-paths[0].at(-1).x!==62)throw Error("Moved first plug");
         release(second.part);
         return [board.needles.size,routes.every(Boolean),
-          ["power","volts","amps","dialF","dialR","sparePlus","spareMinus"].every(k=>controls.includes(k))];
+          ["power","volts","amps","dialF","dialR","sparePlus","spareMinus","vPlusTap","vMinusTap"].every(k=>controls.includes(k))];
       });
       kit.dispose();
       const s=layout(lessons[10]);

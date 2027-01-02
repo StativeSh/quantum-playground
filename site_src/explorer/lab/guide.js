@@ -1,6 +1,6 @@
 import { theory } from "./equations.js";
 import { typeset } from "./math.js";
-import {leadList} from "./trainer-art.js";
+import {leadList} from "./trainer-sockets.js";
 import {reference} from "./reference.js";
 import { $,action,read,write,content,show,modal,panel,notify } from "./ui.js";
 import {lessons,layout} from "./lessons.js";
@@ -119,7 +119,7 @@ export function guide({l,state,result,plan,warning,add,reset,refine,example,reco
    "Select 3 V and 10 mA. Turn the left dial and record three readings, then switch to reverse bias.") : l.id===0?"Set the current with the rheostat. Record three voltage and current pairs for each wire, then plot V against I.":l.method;
  const copy=[kit,warning||"All connections and equipment are in place.",task,"Check your reasoning.",done?"Practical completed.":"Write a conclusion in your notebook."];
  const completed=done&&step===4;
- const apparatus=state.trainer?"Silicon diode, two dual-range meters and five patch leads. The switch and series protection are built in.":l.kit.map(nameOf).join(", ");
+ const apparatus=state.trainer?"Silicon diode, two dual-range meters, two twin-socket voltmeter adapters and five patch leads. The switch and series protection are built in.":l.kit.map(nameOf).join(", ");
  const peek=[
    apparatus,
    "Arrange the apparatus as shown in the assembly reference below.",
@@ -184,7 +184,7 @@ export function guide({l,state,result,plan,warning,add,reset,refine,example,reco
  const hints=$("hints");
  const messages=[
   warning||hint,
-  state.trainer?"Connect the current meter in series and the voltmeter across the diode. Use the patch list to fit individual leads.":plan.needed.length?"Follow the two lit terminals. Check the highlighted yellow lead for wiring faults.":l.method,
+  state.trainer?"Connect the current meter in series and the voltmeter across the diode. Use separate jacks on each voltmeter adapter for the diode and the rest of the circuit.":plan.needed.length?"Follow the two lit terminals. Check the highlighted yellow lead for wiring faults.":l.method,
   "Open Assembly reference to compare your layout. Show setup loads an example. Undo restores your work."
  ];
  if(!completed){

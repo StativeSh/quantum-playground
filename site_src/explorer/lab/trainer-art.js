@@ -1,3 +1,4 @@
+import { terminal, physicalLead } from "./trainer-sockets.js";
 import { box, disc, path, text, range, screw } from "./drawing.js";
 
 const red = "#b53124",
@@ -9,15 +10,23 @@ const lug = (x, y) => `<g transform="translate(${x} ${y}) scale(2.45)">${screw(0
 function button(key, label, art, pressed) {
   return `<g role="button" aria-label="${label}" tabindex="0" data-pn="${key}" ${pressed === undefined ? "" : 'aria-pressed="' + pressed + '"'}><title>${label}</title>${art}</g>`;
 }
-export function leadList(rev) {
+export function leadList(rev, returnMeter = false, wires = []) {
   const hi = rev ? "4b" : "4a",
     lo = rev ? "4a" : "4b";
+  const directMinus = wires.some(w => w.includes("0b") && w.includes("5b"));
+  if (returnMeter) return [
+    ["5a", "1b", "V +  →  DC +"],
+    ["1b", hi, "DC +  →  " + (rev ? "K" : "A")],
+    [lo, "2a", (rev ? "A" : "K") + "  →  I +"],
+    ["3b", "0b", "I −  →  DC −"],
+    ["5b", lo, "V −  →  " + (rev ? "A" : "K")],
+  ];
   return [
     ["1b", "2a", "DC +  →  I +"],
     ["3b", hi, "I −  →  " + (rev ? "K" : "A")],
     [lo, "0b", (rev ? "A" : "K") + "  →  DC −"],
     ["5a", hi, "V +  →  " + (rev ? "K" : "A")],
-    ["5b", lo, "V −  →  " + (rev ? "A" : "K")],
+    directMinus ? ["5b", "0b", "V −  →  DC −"] : ["5b", lo, "V −  →  " + (rev ? "A" : "K")],
   ];
 }
 export function trainerMeter(a, angle) {
@@ -111,8 +120,9 @@ function socket(key, x, y, positive, title, pending, connected) {
   );
 }
 export function patchCurve(from, to, ports, rev) {
-  const order = leadList(rev).findIndex(([a, b]) => (a === from && b === to) || (a === to && b === from));
-  const flip = order >= 0 && leadList(rev)[order][0] === to;
+  const first = terminal(from), last = terminal(to);
+  const order = leadList(rev).findIndex(([a, b]) => (a === first && b === last) || (a === last && b === first));
+  const flip = order >= 0 && leadList(rev)[order][0] === last;
   const [x, y] = ports[flip ? to : from],
     [X, Y] = ports[flip ? from : to];
   const points =
@@ -120,12 +130,13 @@ export function patchCurve(from, to, ports, rev) {
       ? ["603 392 620 283", "776 214 766 531", "413 543 538 539", "-7 290 128 556", "170 389 315 537"]
       : ["174 288 426 279", "865 265 606 469", "500 490 222 562", "-1 336 212 459", "154 480 382 458"])[order] ??
     [x, y + 70, X, Y + 70].join(" ");
-  return { x, y, X, Y, points, order, flip };
+  const negative = order < 0 ? !(ports[from][2] && ports[to][2]) : order === 2 || order === 4;
+  return { x, y, X, Y, points, order, flip, negative };
 }
 function cable(i, from, to, ports, rev, wrong, moving) {
-  const { x, y, X, Y, points, order, flip } = patchCurve(from, to, ports, rev);
+  const { x, y, X, Y, points, negative, flip } = patchCurve(from, to, ports, rev);
   const d = `M${x} ${y} C${points} ${X} ${Y}`;
-  const pos = [0, 1, 3].includes(order),
+  const pos = !negative,
     base = pos ? "#da3623" : "#20212a";
   return button(
     "patch-" + i,
@@ -139,7 +150,7 @@ function cable(i, from, to, ports, rev, wrong, moving) {
  </g>`,
   );
 }
-export function trainerPorts({ reverse: rev, sparePlus, spareMinus }) {
+export function trainerPorts({ reverse: rev }) {
   const dx = rev ? 290 : 0,
     dy = rev ? 102 : 0;
   return {
@@ -147,23 +158,28 @@ export function trainerPorts({ reverse: rev, sparePlus, spareMinus }) {
     "5b": [274, 319, false, "V −"],
     "2a": [526, 319, true, "I +"],
     "3b": [633, 319, false, "I −"],
-    "1b": [(sparePlus ? 286 : 224) + dx, 378, true, "DC +"],
-    "0b": [(spareMinus ? 286 : 224) + dx, 480, false, "DC −"],
+    "1b": [224 + dx, 378, true, "DC + left"],
+    sparePlus: [286 + dx, 378, true, "DC + right"],
+    "0b": [224 + dx, 480, false, "DC − left"],
+    spareMinus: [286 + dx, 480, false, "DC − right"],
     "4a": [rev ? 446 : 354, 378 + dy, true, "Anode A"],
     "4b": [rev ? 354 : 446, 378 + dy, false, "Cathode K"],
   };
 }
 export function drawing(state, result, pending, plan) {
-  const { reverse: rev, forwardV, reverseV, sparePlus, spareMinus } = state.trainer;
+  const { reverse: rev, forwardV, reverseV } = state.trainer;
   const [source, , amp, , , volt] = state.parts;
   const high = amp.type === "micro",
     power = !source.off;
   const ports = trainerPorts(state.trainer);
-  const leads = state.wires
-    .map(([a, b], i) =>
-      i < 2 ? "" : cable(i, a, b, ports, rev, plan.wrong.includes(state.wires[i]), result.flow?.[i]),
-    )
-    .join("");
+  const fitted = new Set();
+  const leads = state.wires.map((wire, i) => {
+    if (i < 2) return "";
+    const [a, b] = physicalLead(state, i);
+    fitted.add(a);
+    fitted.add(b);
+    return cable(i, a, b, ports, rev, plan.wrong.includes(wire), result.flow?.[i]);
+  }).join("");
   const radius = 12;
   return `<g id="benchScene" class="pnBoard">
  <defs>
@@ -192,20 +208,9 @@ export function drawing(state, result, pending, plan) {
        face(x + 31, 496, "−", 16) +
        face(x + 31, 427, "DC", 11) +
        face(x + 31, 441, "OUTPUT", 11) +
-       socket(
-         i === +rev ? "sparePlus" : "inactive",
-         x + (i === +rev && sparePlus ? 0 : 62),
-         378,
-         true,
-         "DC + paired socket",
-       ) +
-       socket(
-         i === +rev ? "spareMinus" : "inactive",
-         x + (i === +rev && spareMinus ? 0 : 62),
-         480,
-         false,
-         "DC − paired socket",
-       ),
+       (i === +rev ? "" :
+         socket("inactive", x + 62, 378, true, "Other output +") +
+         socket("inactive", x + 62, 480, false, "Other output −")),
    )
    .join("")}
  ${socket("inactive", rev ? 224 : 514, 378, true, "Other output +")}${socket("inactive", rev ? 224 : 514, 480, false, "Other output −")}
@@ -221,7 +226,7 @@ export function drawing(state, result, pending, plan) {
        pos,
        name,
        k === pending,
-       state.wires.slice(2).some((w) => w.includes(k)),
+       fitted.has(k),
      ),
    )
    .join("")}

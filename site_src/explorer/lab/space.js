@@ -1,3 +1,4 @@
+import {physicalLead} from "./trainer-sockets.js";
 import {patchRoute} from "./trainer-3d.js";
 import {reflections} from "./finishes.js";
 import {addRoom} from "./room.js";
@@ -194,7 +195,7 @@ export function createSpace(host,tile,api){
    pins.clear();harness.clear();animations=[];linkAnimations=[];
  }
  function trainerView(state,result,pending,current,plan){
-   const key=JSON.stringify([state.trainer.reverse,state.trainer.sparePlus,state.trainer.spareMinus,
+   const key=JSON.stringify([state.trainer.reverse,state.trainer.sparePlus,state.trainer.spareMinus,state.trainer.outlets,
       state.parts[0].off,state.parts[2].type,state.parts[5].p[0],state.wires,pending]);
    if(boardKey!==key){
      clearBoard();
@@ -229,8 +230,9 @@ export function createSpace(host,tile,api){
    if(previousLinks!==status){
      for(const child of [...links.children])release(child);
      harness.clear();animations=[];
-     state.wires.forEach(([u,v],i)=>{
+     state.wires.forEach((wire,i)=>{
         if(i<2)return;
+        const [u,v]=physicalLead(state,i);
         const patch=patchRoute(u,v,board,state.trainer.reverse);
         lead(u,v,i,result.flow[i]||0,flowing,false,patch.route,patch,plan.wrong.includes(state.wires[i]));
      });

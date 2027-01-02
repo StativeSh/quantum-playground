@@ -142,7 +142,7 @@ export function guide({l,state,result,plan,warning,add,reset,refine,example,reco
  <details><summary>Precautions & sources of error</summary><p>${caution(l)}</p></details>
  <a class="hint" href="https://cbseacademic.nic.in/web_material/CurriculumMain27/SecPart2/${l.subject.split(" ")[0]}_SecP2_2026-27.pdf" target="_blank" rel="noopener">CBSE · 2026–27 ↗</a>`;
  typeset(el.querySelector(".formula"),theory(l),l.theory);
- reference($("figureSlot"),l,result,state.trainer);
+ reference($("figureSlot"),l,result,state.trainer && {...state.trainer,returnMeter:plan.returnMeter});
  function preview(n){
    const peekOnly=n!==step;
    $("stepNumber").textContent=(peekOnly?"Preview ":completed?"Complete · ":"Step ")+(n+1)+" of 5";
@@ -180,7 +180,7 @@ export function guide({l,state,result,plan,warning,add,reset,refine,example,reco
  const sample=layout(l);
  const pairs=plan.pairs.length?plan.pairs:sample.wires;
  const parts=plan.pairs.length?state.parts:sample.parts;
- $("wiring").innerHTML=state.trainer?leadList(state.trainer.reverse).map(([,,name])=>"<p>"+name+"</p>").join(""):pairs.map(pair=>"<p>"+pair.map(pin=>pinName(pin,parts)).join(" ↔ ")+"</p>").join("")||l.method;
+ $("wiring").innerHTML=state.trainer?leadList(state.trainer.reverse,plan.returnMeter,state.wires).map(([,,name])=>"<p>"+name+"</p>").join(""):pairs.map(pair=>"<p>"+pair.map(pin=>pinName(pin,parts)).join(" ↔ ")+"</p>").join("")||l.method;
  const hints=$("hints");
  const messages=[
   warning||hint,

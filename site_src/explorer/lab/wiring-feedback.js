@@ -116,7 +116,9 @@ export function wiringFault(state, result, plan) {
     const [plus, minus] = trainer && current ? ["2a", "3b"] : [meter.id + "a", meter.id + "b"];
     const pins = [plus, minus],
       attached = leads(pins);
-    if (!attached.length) continue;
+    // An open probe can float slightly below zero in the nodal solver.
+    // Check polarity and placement only once both meter terminals are wired.
+    if (!pins.every(pin => attached.some(w => w.includes(pin)))) continue;
     const dc = meter.type !== "multi" || [0, 6].includes(meter.p[0]);
     const opposite = (pin, other) => {
       const ends = leads([pin]).map((w) => w.find((p) => p !== pin));

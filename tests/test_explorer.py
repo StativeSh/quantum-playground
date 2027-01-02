@@ -1721,6 +1721,59 @@ def test_lab_pn_trainer(browser):
     page.close()
 
 
+def test_lab_pn_paired_outputs(browser):
+    page = lab_page(browser)
+    page.goto(PAGE + "lab/#pn")
+    page.click("#pnClear")
+
+    def socket(key):
+        return page.locator(f'#bench [data-pn="{key}"]')
+
+    def wire(i):
+        return socket(f"patch-{i}").locator("path").first.get_attribute("d")
+
+    def connect(*keys):
+        for key in keys:
+            socket(key).click()
+
+    connect("sparePlus", "4a", "5b", "4b")
+    assert page.is_hidden("#wireCheck")  # V+ is still floating
+    page.click("#pnClear")
+    connect("5a", "1b")
+    first = wire(2)
+    connect("sparePlus", "4a")
+    assert page.inner_text("#pnCount") == "2 fitted"
+    assert first == wire(2) and first.endswith("224 378")
+    second = wire(3)
+    assert second.startswith("M286 378")
+    page.reload()
+    page.wait_for_selector("#pnControls")
+    assert (wire(2), wire(3)) == (first, second)
+    socket("patch-2").press("Enter")
+    assert wire(2) == second
+    page.click("#undo")
+    assert (wire(2), wire(3)) == (first, second)
+    connect("4b", "2a", "3b", "0b", "5b", "4b")
+    assert page.is_enabled("#record")
+    assert page.locator("#pnList .connected").count() == 5
+    assert float(page.locator("#values b").last.inner_text()) > 0
+    # The two return sockets also accept separate leads. Exercise both
+    # directions of the snap gesture and the reverse-bias layout.
+    page.click("#pnR")
+    page.click("#pnClear")
+    connect("1b", "2a", "3b", "4b", "5a", "4b")
+    socket("0b").drag_to(socket("4a"))
+    original = wire(5)
+    socket("5b").drag_to(socket("spareMinus"))
+    assert original == wire(5)
+    assert "514 480" in original and "576 480" in wire(6)
+    assert page.is_enabled("#record")
+    assert page.locator("#pnList .connected").count() == 5
+    assert float(page.locator("#values b").last.inner_text()) < 0
+    assert not page.all_errors
+    page.close()
+
+
 def test_lab_drag_patch_and_fine_controls(browser):
     page = lab_page(browser)
     page.emulate_media(reduced_motion="reduce")
@@ -1795,6 +1848,8 @@ def test_lab_trainer_geometry_and_screen(browser):
       const {layout,lessons}=await import("./lessons.js");
       const {trainerSetup}=await import("./trainer.js");
       const {patchRoute}=await import("./trainer-3d.js");
+      const {fitLead,physicalLead}=await import("./trainer-sockets.js");
+      const {cleanSnapshot}=await import("./transfer.js");
       const {simulate}=await import("./physics.js");
       const kit=makeKit(document.createElement("canvas"));
       const panels=[false,true].map(reverse=>{
@@ -1805,8 +1860,16 @@ def test_lab_trainer_geometry_and_screen(browser):
         });
         const controls=board.targets.map(p=>p.id);
         release(board.part);
+        const paired=trainerSetup({rows:[]},reverse,false);
+        fitLead(paired,"5a","1b");
+        fitLead(paired,"sparePlus",reverse?"4b":"4a");
+        const saved=cleanSnapshot({state:paired,index:16,guided:true}).state;
+        const second=kit.trainer(saved,null);
+        const paths=[2,3].map(i=>patchRoute(...physicalLead(saved,i),second,reverse).route);
+        if(paths[1][0].x-paths[0].at(-1).x!==62)throw Error("Moved first plug");
+        release(second.part);
         return [board.needles.size,routes.every(Boolean),
-          ["power","volts","amps","dialF","dialR"].every(k=>controls.includes(k))];
+          ["power","volts","amps","dialF","dialR","sparePlus","spareMinus"].every(k=>controls.includes(k))];
       });
       kit.dispose();
       const s=layout(lessons[10]);

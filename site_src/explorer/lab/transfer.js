@@ -78,6 +78,10 @@ export function cleanSnapshot(input){
     requireValue(wires.slice(2).every(pair=>pair.every(pin=>sockets.has(pin))));
     state.trainer={reverse:!!t.reverse,forwardV:bounded(t.forwardV,0,3),reverseV:bounded(t.reverseV,0,30),
       sparePlus:!!t.sparePlus,spareMinus:!!t.spareMinus};
+    if(t.outlets){
+      requireValue(Array.isArray(t.outlets)&&t.outlets.length<=wires.length);
+      state.trainer.outlets=t.outlets.map(pair=>pair==null?null:[!!pair[0],!!pair[1]]);
+    }
     requireValue(parts[0].p[0]===(t.reverse?t.reverseV:t.forwardV));
  }
  if(s.imageMark){

@@ -1,3 +1,4 @@
+import { unplugLead } from "./trainer-sockets.js";
 import {fineControls} from "./fine-control.js";
 import {bindPatching} from "./patching.js";
 import {setTrainer,trainerSetup,trainerProblem} from "./trainer.js";
@@ -716,7 +717,8 @@ $("wireRepair").onclick=()=>{
   if(fault.swap){
     const [a,b]=fault.swap;
     state.wires=state.wires.map(w=>w.map(p=>p===a?b:p===b?a:p));
-  }else state.wires.splice(state.wires.indexOf(fault.remove),1);
+  }else if(state.trainer)unplugLead(state,state.wires.indexOf(fault.remove));
+  else state.wires.splice(state.wires.indexOf(fault.remove),1);
   pending=null;
   trainer.clear();
   render();
@@ -753,6 +755,7 @@ function update() {
   if(fault?.wires.length)warning=fault.title+" · "+fault.detail;
   markShelf();
   const marks=exam?{wrong:[],pins:[]}:{
+    returnMeter:plan.returnMeter,
     wrong:fault?.wires??plan.wrong,
     pins:pending?plan.pins:fault?.pins??plan.pins
   };

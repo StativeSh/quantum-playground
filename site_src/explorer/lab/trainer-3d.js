@@ -1,3 +1,4 @@
+import { physicalLead } from "./trainer-sockets.js";
 import * as T from "./vendor/three.module.min.js";
 import { trainerPorts, patchCurve } from "./trainer-art.js";
 
@@ -182,9 +183,10 @@ export function buildTrainer(state, pending, kit) {
       g.stroke();
     });
   }
+  const used = new Set(state.wires.slice(2).flatMap((_, i) => physicalLead(state, i + 2)));
   function socket(id, x, z, pos, name) {
     const color = pos ? red : black;
-    const fitted = state.wires.slice(2).some((w) => w.includes(id));
+    const fitted = used.has(id);
     if (id === pending) drum(x, 56, z, 21, 3, "#ffc228");
     control(id, drum(x, 59, z, 16, 8, color), drum(x, 63, z, 11, 3, metal), drum(x, 65, z, 9, 2, "#06070c"));
     if (fitted) control(id, grip(x, 71, z, 10, 14, color), drum(x, 80, z, 8, 5, color));
@@ -194,8 +196,7 @@ export function buildTrainer(state, pending, kit) {
   for (const x of [224, 286, 514, 576])
     for (const z of [378, 480]) {
       if (Object.values(ports).some(([u, v]) => u === x && v === z)) continue;
-      const active = x > 400 === reverse;
-      socket(active ? (z === 378 ? "sparePlus" : "spareMinus") : "inactive", x, z, z === 378, "Paired output");
+      socket("inactive", x, z, z === 378);
     }
   socket("inactive", 354, reverse ? 378 : 480, reverse);
   socket("inactive", 446, reverse ? 378 : 480, !reverse);
@@ -213,7 +214,7 @@ export function buildTrainer(state, pending, kit) {
 // Sweep a real tube through the same Bézier route as the patch lead in plan.
 // Each plug comes out vertically. Longer loops rise above neighbouring leads.
 export function patchRoute(a, b, board, reverse) {
-  const { x, y, X, Y, order, points, flip } = patchCurve(a, b, board.ports, reverse);
+  const { x, y, X, Y, order, points, flip, negative } = patchCurve(a, b, board.ports, reverse);
   const [u, v, U, V] = points.split(" ").map(Number);
   const route = Array.from({ length: 25 }, (_, i) => {
     const t = (flip ? 24 - i : i) / 24,
@@ -223,5 +224,5 @@ export function patchRoute(a, b, board, reverse) {
       y: s ** 3 * y + 3 * s * s * t * v + 3 * s * t * t * V + t ** 3 * Y,
     };
   });
-  return { route, negative: order === 2 || order === 4, arch: 27 + Math.max(0, order) * 8 };
+  return { route, negative, arch: 27 + Math.max(0, order) * 8 };
 }

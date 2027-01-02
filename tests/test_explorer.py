@@ -1736,6 +1736,9 @@ def test_lab_pn_paired_outputs(browser):
         for key in keys:
             socket(key).click()
 
+    connect("sparePlus", "4a", "5b", "4b")
+    assert page.is_hidden("#wireCheck")  # V+ is still floating
+    page.click("#pnClear")
     connect("5a", "1b")
     first = wire(2)
     connect("sparePlus", "4a")

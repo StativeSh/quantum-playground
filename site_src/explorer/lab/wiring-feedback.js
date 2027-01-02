@@ -1,3 +1,4 @@
+import { socketNames as sockets } from "./trainer-sockets.js";
 import { gear, isAmmeter, currentFactor } from "./equipment.js";
 import { nodes } from "./circuit.js";
 import { pinName } from "./connections.js";
@@ -8,16 +9,6 @@ const voltmeter = (a) => a.type === "volt" || (a.type === "multi" && a.p[0] <= 1
 const closed = (a) => ["key", "tap", "switch"].includes(a.type) && !a.p[0];
 const load = (a) =>
   ["wire", "r", "bulb", "box", "rheo", "bell", "ldr", "coil", "em", "diode", "led"].includes(a.type);
-const sockets = {
-  "1b": "DC +",
-  "0b": "DC −",
-  "2a": "I +",
-  "3b": "I −",
-  "4a": "A",
-  "4b": "K",
-  "5a": "V +",
-  "5b": "V −",
-};
 
 // Retain the physical edges, including parallel connections. The solver's
 // merged node IDs alone cannot say which lead to unplug to break a short.
@@ -192,6 +183,15 @@ export function wiringFault(state, result, plan) {
     }
   }
 
+  if (trainer && plan?.blocked) {
+    return disconnect(
+      "wrong",
+      "Leave room for the voltmeter",
+      "The diode and current meter each take one plug per socket. This lead leaves no jack for the voltage probe.",
+      "Unplug this lead. Use the two jacks on the same voltmeter adapter to connect the diode and current meter.",
+      [plan.blocked],
+    );
+  }
   const bad = wrong[0];
   if (bad) {
     // Choose an expected neighbour, never infer it from a node that the
@@ -211,9 +211,11 @@ export function wiringFault(state, result, plan) {
       "wrong",
       "Incorrect connection",
       reason,
-      target
-        ? "Unplug this lead, then connect " + pair([pin, target]) + "."
-        : "Remove this extra lead and follow the marked terminals.",
+      trainer
+        ? "Unplug this lead and use the patch list to reconnect through free sockets."
+        : target
+          ? "Unplug this lead, then connect " + pair([pin, target]) + "."
+          : "Remove this extra lead and follow the marked terminals.",
       [bad],
     );
   }

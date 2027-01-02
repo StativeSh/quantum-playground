@@ -1,4 +1,4 @@
-import { unplugLead } from "./trainer-sockets.js";
+import { unplugLead, restoreSockets } from "./trainer-sockets.js";
 import {fineControls} from "./fine-control.js";
 import {bindPatching} from "./patching.js";
 import {setTrainer,trainerSetup,trainerProblem} from "./trainer.js";
@@ -119,6 +119,7 @@ function restore(data, historyStep=false) {
   if(view && index!==data.index){scale(1);view.reset()}
   const keepFilter=historyStep&&guided===data.guided&&index===data.index;
   ({ state, index, guided } = data);
+  const removed = restoreSockets(state);
   selected = pending = null;
   panel("guide");
   if(!keepFilter){
@@ -127,6 +128,7 @@ function restore(data, historyStep=false) {
     shelf();
   }
   render();
+  if (removed) notify("Some saved leads could not fit. Check the patch list for free sockets.");
 }
 $("undo").onclick = () => {
   if (undo.length&&!spectator()) {

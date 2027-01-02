@@ -5,7 +5,7 @@ import { features, families, familyOf } from "./circuit-features.js";
 import { lessons } from "./lessons.js";
 import { gear } from "./equipment.js";
 import { connections, pinName } from "./connections.js";
-import { leadList } from "./trainer-art.js";
+import { socketNames } from "./trainer-sockets.js";
 
 const names = {
   0: "Resistance of a wire · V–I method",
@@ -15,11 +15,7 @@ const names = {
 };
 function leadName(state, wire) {
   if (!state.trainer) return wire.map((pin) => pinName(pin, state.parts)).join(" ↔ ");
-  const labels = {};
-  for (const [a, b, description] of leadList(state.trainer.reverse)) {
-    [labels[a], labels[b]] = description.split(/\s*→\s*/);
-  }
-  return wire.map((pin) => labels[pin]).join(" ↔ ");
+  return wire.map(pin => socketNames[pin]).join(" ↔ ");
 }
 
 export function analyseCircuit({ state, l, plan, fault }) {

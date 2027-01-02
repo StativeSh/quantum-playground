@@ -1,4 +1,4 @@
-import { terminal, physicalLead } from "./trainer-sockets.js";
+import { terminal, physicalLead, leadList } from "./trainer-sockets.js";
 import { box, disc, path, text, range, screw } from "./drawing.js";
 
 const red = "#b53124",
@@ -9,25 +9,6 @@ const face = (x, y, msg, size = 10, color = dark) => text(x, y, msg, size, color
 const lug = (x, y) => `<g transform="translate(${x} ${y}) scale(2.45)">${screw(0, 0)}</g>`;
 function button(key, label, art, pressed) {
   return `<g role="button" aria-label="${label}" tabindex="0" data-pn="${key}" ${pressed === undefined ? "" : 'aria-pressed="' + pressed + '"'}><title>${label}</title>${art}</g>`;
-}
-export function leadList(rev, returnMeter = false, wires = []) {
-  const hi = rev ? "4b" : "4a",
-    lo = rev ? "4a" : "4b";
-  const directMinus = wires.some(w => w.includes("0b") && w.includes("5b"));
-  if (returnMeter) return [
-    ["5a", "1b", "V +  →  DC +"],
-    ["1b", hi, "DC +  →  " + (rev ? "K" : "A")],
-    [lo, "2a", (rev ? "A" : "K") + "  →  I +"],
-    ["3b", "0b", "I −  →  DC −"],
-    ["5b", lo, "V −  →  " + (rev ? "A" : "K")],
-  ];
-  return [
-    ["1b", "2a", "DC +  →  I +"],
-    ["3b", hi, "I −  →  " + (rev ? "K" : "A")],
-    [lo, "0b", (rev ? "A" : "K") + "  →  DC −"],
-    ["5a", hi, "V +  →  " + (rev ? "K" : "A")],
-    directMinus ? ["5b", "0b", "V −  →  DC −"] : ["5b", lo, "V −  →  " + (rev ? "A" : "K")],
-  ];
 }
 export function trainerMeter(a, angle) {
   const current = a.type !== "volt";
@@ -121,15 +102,18 @@ function socket(key, x, y, positive, title, pending, connected) {
 }
 export function patchCurve(from, to, ports, rev) {
   const first = terminal(from), last = terminal(to);
-  const order = leadList(rev).findIndex(([a, b]) => (a === first && b === last) || (a === last && b === first));
-  const flip = order >= 0 && leadList(rev)[order][0] === last;
+  const leads = leadList(rev);
+  const order = leads.findIndex(([a, b]) => (a === first && b === last) || (a === last && b === first));
+  const flip = order >= 0 && leads[order][0] === last;
   const [x, y] = ports[flip ? to : from],
     [X, Y] = ports[flip ? from : to];
-  const points =
-    (rev
-      ? ["603 392 620 283", "776 214 766 531", "413 543 538 539", "-7 290 128 556", "170 389 315 537"]
-      : ["174 288 426 279", "865 265 606 469", "500 490 222 562", "-1 336 212 459", "154 480 382 458"])[order] ??
-    [x, y + 70, X, Y + 70].join(" ");
+  const points = [
+    rev ? "466 366 491 307" : "306 332 412 336",
+    "578 204 230 166",
+    rev ? "203 444 452 628" : "154 333 186 501",
+    rev ? "-13 569 364 576" : "60 409 335 455",
+    rev ? "293 466 438 358" : "293 443 463 457",
+  ][order] ?? [x, y + 70, X, Y + 70].join(" ");
   const negative = order < 0 ? !(ports[from][2] && ports[to][2]) : order === 2 || order === 4;
   return { x, y, X, Y, points, order, flip, negative };
 }
@@ -154,6 +138,8 @@ export function trainerPorts({ reverse: rev }) {
   const dx = rev ? 290 : 0,
     dy = rev ? 102 : 0;
   return {
+    vPlusTap: [116, 319, true, "V + outer jack"],
+    vMinusTap: [325, 319, false, "V − outer jack"],
     "5a": [167, 319, true, "V +"],
     "5b": [274, 319, false, "V −"],
     "2a": [526, 319, true, "I +"],
@@ -198,6 +184,8 @@ export function drawing(state, result, pending, plan) {
  ${flip(366, "volts", "3 V", "30 V", volt.p[0] === 30)}${flip(434, "amps", "10 mA", "100 µA", high)}
  ${button("power", "Trainer power", face(400, 232, "OFF", 10) + box(382, 237, 36, 49, ebony) + box(386, power ? 242 : 239, 28, 42, power ? "url(#lacquer)" : "#802820") + face(400, 255, "O", 12, "white") + face(400, 275, "I", 12, "white") + disc(425, 262, 5, power ? "#23805a" : "#858991") + disc(425, 262, 3, power ? "#73ffc0" : "#aaa"), power)}
  ${path("M167 292V319M274 292V319M526 292V319M633 292V319", dark, 1.5)}
+ ${box(96, 299, 91, 40, "#922d21", 18)}${box(254, 299, 91, 40, "#323641", 18)}
+ ${face(142, 324, "+", 16, "white")}${face(300, 324, "−", 16, "white")}
  ${face(220, 323, "V", 14)}${face(580, 323, high ? "µA" : "mA", 14)}
  ${diode(378, false, !rev)}${diode(480, true, rev)}
  ${[224, 514]

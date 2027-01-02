@@ -1,14 +1,26 @@
-import { paired, terminal, fitLead, unplugLead, physicalLead } from "./trainer-sockets.js";
+import { paired, socketProblem, fitLead, unplugLead, occupied, available, leadList, socketNames } from "./trainer-sockets.js";
 import { layout, lessons } from "./lessons.js";
 import { $ } from "./ui.js";
-import { drawing, leadList } from "./trainer-art.js";
+import { drawing } from "./trainer-art.js";
 import { startTurn, turnKnob } from "./controls.js";
 
 const inside = [
   ["0a", "1a"],
   ["2b", "3a"],
 ];
-const socketIds = new Set([...Object.values(paired), "1b", "0b", "2a", "3b", "4a", "4b", "5a", "5b"]);
+const socketIds = new Set([...Object.values(paired), ...Object.keys(socketNames)]);
+
+function patchSetup(s, wired) {
+  delete s.trainer.outlets;
+  delete s.trainer.sparePlus;
+  delete s.trainer.spareMinus;
+  s.wires = inside.map(w => [...w]);
+  if (!wired) return;
+  for (const [a, b] of leadList(s.trainer.reverse)) {
+    const fitted = occupied(s);
+    fitLead(s, available(fitted, a), available(fitted, b));
+  }
+}
 
 export function trainerSetup(state, reverse = false, wired = true) {
   const settings = state.trainer ?? { forwardV: 1.5, reverseV: 12 };
@@ -23,9 +35,8 @@ export function trainerSetup(state, reverse = false, wired = true) {
   parts[2].type = reverse ? "micro" : "milli";
   parts[2].p = [reverse ? 100 : 10];
   parts[5].p = [reverse ? 30 : 3];
-  const wires = inside.map((w) => [...w]);
-  if (wired) wires.push(...leadList(reverse).map(([a, b]) => [a, b]));
-  Object.assign(state, { parts, wires, trainer: { forwardV: settings.forwardV, reverseV: settings.reverseV, reverse } });
+  Object.assign(state, { parts, trainer: { forwardV: settings.forwardV, reverseV: settings.reverseV, reverse } });
+  patchSetup(state, wired);
   return state;
 }
 
@@ -53,7 +64,7 @@ export function setTrainer({ leadAdded, read, checkpoint, render, update, reset,
  <div class="row"><span class="mono">Patch leads</span><b id="pnCount"></b></div>
  <div id="pnList"></div>
  <div class="pnPair"><button id="pnClear">Unplug all</button><button id="pnWire">Wire setup</button></div>
- <p>Drag between sockets or click a pair to connect them. Each DC pair shares one output. Use either socket for a separate lead. Click a lead to unplug it.</p>
+ <p>One plug per socket. Each V+ or V− adapter has two linked jacks. Use one for the diode and the other for the circuit. Drag or click to connect. Click a lead to unplug it.</p>
  <button id="pnLoose" class="wide">Use separate components</button>`;
   const voltage = (value) => {
     const s = read(),
@@ -72,13 +83,7 @@ export function setTrainer({ leadAdded, read, checkpoint, render, update, reset,
     adjust((s) => trainerSetup(s, reverse, s.wires.length > inside.length));
   }
   function wire(wired) {
-    adjust((s) => {
-      delete s.trainer.outlets;
-      delete s.trainer.sparePlus;
-      delete s.trainer.spareMinus;
-      s.wires = inside.map((w) => [...w]);
-      if (wired) s.wires.push(...leadList(s.trainer.reverse).map(([a, b]) => [a, b]));
-    });
+    adjust((s) => patchSetup(s, wired));
   }
   $("pnF").onclick = () => bias(false);
   $("pnR").onclick = () => bias(true);
@@ -127,20 +132,13 @@ export function setTrainer({ leadAdded, read, checkpoint, render, update, reset,
     else if (key.startsWith("patch-")) unplug(Number(key.slice(6)));
     else if (socketIds.has(key)) {
       const from = pending;
-      if (!from || from === key) {
-        pending = from ? null : key;
-        update();
-        return;
-      }
+      const problem = socketProblem(s, from, key);
       pending = null;
-      const a = terminal(from), b = terminal(key);
-      if (a === b || s.wires.some(w => w.includes(a) && w.includes(b))) {
+      if (problem || !from) {
+        if (!problem) pending = key;
         update();
-        return notify(a === b ? "These sockets share the same DC output." : "These terminals already have a lead.");
-      }
-      if (s.wires.length >= 12) {
-        update();
-        return notify("Unplug a lead before adding another.");
+        if (problem && from !== key) notify(problem);
+        return;
       }
       adjust((s) => fitLead(s, from, key));
       leadAdded();
@@ -220,8 +218,7 @@ export function setTrainer({ leadAdded, read, checkpoint, render, update, reset,
     $("pnValue").value = dc.toFixed(rev ? 1 : 2) + " V";
     $("pnMax").textContent = rev ? "30 V" : "3 V";
     const leads = leadList(rev, plan.returnMeter, s.wires);
-    const fitted = new Set(s.wires.slice(2).flatMap((_, i) => physicalLead(s, i + 2)));
-    const available = pin => paired[pin] && fitted.has(pin) && !fitted.has(paired[pin]) ? paired[pin] : pin;
+    const fitted = occupied(s);
     $("pnList").innerHTML = "";
     for (const [a, b, label] of leads) {
       const i = s.wires.findIndex((w) => w.includes(a) && w.includes(b));
@@ -231,8 +228,8 @@ export function setTrainer({ leadAdded, read, checkpoint, render, update, reset,
       button.title = i >= 0 ? "Unplug this lead" : "Connect this lead";
       button.onclick = () => {
         if (i >= 0) return unplug(i);
-        pending = available(a);
-        push(available(b));
+        pending = available(fitted, a);
+        push(available(fitted, b));
       };
       $("pnList").append(button);
     }

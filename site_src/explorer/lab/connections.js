@@ -1,3 +1,4 @@
+import { leadList } from "./trainer-sockets.js";
 import { gear,isAmmeter } from "./equipment.js";
 import { nodes } from "./circuit.js";
 
@@ -89,6 +90,15 @@ export function connections(state,l,pending){
        if(!cost) return best;
      }
    }
+ }
+ // The electrical groups alone can suggest a second plug on A or K.
+ // Use the same physical route as the patch list for unfinished trainers.
+ if(state.trainer && best){
+   const pairs=leadList(state.trainer.reverse,best.returnMeter,state.wires).map(([a,b])=>[a,b]);
+   const matches=([a,b],w)=>w.includes(a)&&w.includes(b);
+   best.needed=pairs.filter(pair=>!state.wires.some(w=>matches(pair,w)));
+   best.pins=best.wrong[0]??best.needed[0]??[];
+   if(!best.wrong.length)best.blocked=state.wires.slice(2).find(w=>!pairs.some(pair=>matches(pair,w)));
  }
  return best;
 }

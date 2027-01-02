@@ -17,6 +17,18 @@ function source(x, y) {
  ${text(-18, -9, "+")}${text(18, -9, "−")}</g>`;
 }
 function vi(diode, trainer) {
+  if (trainer?.returnMeter) {
+    // The two positive jacks feed the diode and V+ directly. The meter
+    // and protective resistor now follow the diode on the return path.
+    return (
+      path("M21 80V30H46 M94 30H193 M221 30H279V80H264 M216 80H127 M79 80H21 M58 80V123H89 M117 123H147V80") +
+      source(70, 30) + meter(207, 30, trainer.reverse ? "µA" : "mA") + resistor(240, 80, "R", 26) +
+      meter(103, 123, "V") + dot(58, 80) + dot(147, 80) +
+      `<g transform="translate(-94 0) ${trainer.reverse ? "translate(394 0) scale(-1 1)" : ""}">${path("M173 80h14V70l18 10-18 10V80 M205 70v20m0-10h16", "var(--trace)")}</g>` +
+      dot(127, 30) + dot(155, 30) + text(141, 19, "K") +
+      path("M165 80h28m-6-5 6 5-6 5", "var(--trace)") + text(179, 69, "I")
+    );
+  }
   return (
     path("M21 80V30H79 M107 30H206 M254 30H279V80H221 M173 80H84 M36 80H21 M153 80V123H183 M211 123H242V80") +
     source(230, 30) +

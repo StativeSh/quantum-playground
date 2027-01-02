@@ -46,6 +46,10 @@ export function connections(state,l,pending){
  const base={used,missing,wrong:[],needed:[],pairs:[],pins:[]};
  if(missing.length || !l.nets)return base;
  const actual=nodes(state),choices=[l.nets];
+ // Both DC sockets can be used at once. The current meter and its series
+ // protection may sit on the return side, with V still across the diode.
+ const returnNets="0a1a 1b4a5a 4b5b2a 2b3a 3b0b";
+ if(state.trainer&&l.kind==="iv")choices.push(returnNets);
  if(l.kind==="pair")choices.push("0a1a 1b2a3a4a 2b3b0b4b");
  const reversible=state.trainer?[]:used.map((a,i)=>passive.has(a.type)||((l.kind==="iv"||l.kind==="test")&&["diode","led"].includes(a.type))?i:-1).filter(i=>i>=0);
  const attachedIds=new Set(state.wires.flat().map(p=>parseInt(p)));
@@ -81,7 +85,7 @@ export function connections(state,l,pending){
        if(cost>=score)continue;
        score=cost;
        const targets=pending&&spec[pending]!=null?groups[spec[pending]].filter(pin=>actual[pending]!==actual[pin]):null;
-       best={...base,used:order,groups,wrong,needed,pairs,pins:targets??wrong[0]??needed[0]??[]};
+       best={...base,used:order,groups,returnMeter:nets===returnNets,wrong,needed,pairs,pins:targets??wrong[0]??needed[0]??[]};
        if(!cost) return best;
      }
    }

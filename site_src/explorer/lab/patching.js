@@ -1,3 +1,5 @@
+import { isSocket } from "./trainer-sockets.js";
+
 // Pointer capture stays on the stage while the SVG is rebuilt and the camera moves.
 // Dropping outside a socket cancels the gesture without creating a floating net.
 export function bindPatching(stage, actions) {
@@ -5,7 +7,7 @@ export function bindPatching(stage, actions) {
   function sockets() {
     return [...stage.querySelectorAll("[data-pin],[data-port],.pnBoard [data-pn]")].flatMap((el) => {
       const id = el.dataset.pin ?? el.dataset.port ?? el.dataset.pn;
-      if (!/^\d+[abcd]$/.test(id)) return [];
+      if (!isSocket(id)) return [];
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) return [];
       return [
@@ -34,7 +36,7 @@ export function bindPatching(stage, actions) {
     (e) => {
       const key = e.target.closest("[data-pin],[data-port],[data-pn]")?.dataset;
       const id = key?.pin ?? key?.port ?? key?.pn;
-      if (/^\d+[abcd]$/.test(id)) begin(e, id);
+      if (isSocket(id)) begin(e, id);
     },
     true,
   );
